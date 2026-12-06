@@ -127,6 +127,13 @@ public final class Dipo {
         turns.sideStreets = turns.standardTurns && hmgapi.mods.tbt.WirelessImport.bool(mod, "tbt_side_streets", false);
         if (turns.standardTurns) log("CarPlay: turns in the car's own format near a maneuver (standard turns)"
                 + (turns.sideStreets ? ", with the iPhone's side streets" : ""));
+        // the pieces shared with Android Auto's turns: created and called here, never implemented
+        // or extended in this part (a second copy of the mod's jar, issue #6)
+        turns.handler = turnsHandler;
+        StringBuilder hud = new StringBuilder();
+        turns.arHud = hmgapi.mods.tbt.ArHud.present(app.context, hud);
+        turns.car = new hmgapi.mods.tbt.CarLink(mod, app.context, "CarPlay turns");
+        log("CarPlay: " + hud + (turns.arHud || !turns.standardTurns ? "" : "; near views timed by the car's speed"));
         rg = new RgListener();
         mod.hook(app.classLoader, "dipo.iap2_proxy.stop_route_guidance", new MethodHook() {
             @Override
