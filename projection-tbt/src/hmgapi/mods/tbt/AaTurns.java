@@ -42,6 +42,7 @@ final class AaTurns {
     static final byte HUD_LIST = (byte) 0xF2, LANES = (byte) 0xF1;
     /** the car navigation's main-display types (Navigation.DisplayType) */
     static final int TYPE_TURN = 13, TYPE_EXIT_RIGHT = 17, TYPE_EXIT_LEFT = 18, TYPE_FORK = 25, TYPE_U_TURN = 31,
+            TYPE_BRANCH_RIGHT = 19, TYPE_BRANCH_LEFT = 20,
             TYPE_ROUNDABOUT_RIGHT = 32, TYPE_ROUNDABOUT_LEFT = 33;
     /** its destination icons: ahead, on the right, on the left */
     static final int DEST_AHEAD = 112, DEST_RIGHT = 113, DEST_LEFT = 114;
@@ -127,6 +128,51 @@ final class AaTurns {
      * destination icons. The HUD's turn list keeps the projection icons, as the car's does.
      */
     boolean standardTurns;
+    /**
+     * The car has an AR HUD (ArHud.present: yes, or not known). With standard turns it keeps
+     * the format the AR HUD was tested with on a US Ioniq 5 (standard()): the car
+     * navigation's 457 m window and its maneuver types. Without one (false), the near view is
+     * timed by the car's speed (NearWindow), forks, ramps and exits take the types the cluster
+     * draws as its own near views (ownNear), and the distance in the near view counts down
+     * between Maps' messages (glide).
+     */
+    boolean arHud = true;
+    /** the car's side: its speed (null: none, as on the host) */
+    CarSide car;
+    final NearWindow window = new NearWindow();
+    /** the near view is what went out last (no AR HUD) */
+    boolean nearNow;
+    /** the phone gave this distance in meters (Maps' own rounding applies); when it came */
+    boolean phoneMeters;
+    long distanceAt;
+    /** the last frame's type, side streets, direction, distance and bar level, which the glide sends again */
+    int sentType = -1, sentSides, sentLevel = -1;
+    float sentDir, sentDistance = -1f;
+    /** the near view's last distance shown, so it never steps back up by less than one of Maps' steps (-1: none) */
+    int shownM = -1;
+    boolean gliding;
+    /** the car's speed as last read */
+    float speedValue = Float.NaN;
+    long speedReadAt = Long.MIN_VALUE / 2, speedOkAt = Long.MIN_VALUE / 2;
+    static final long SPEED_READ_MS = 500, SPEED_FRESH_MS = 3000;
+    /**
+     * The glide (no AR HUD, metric): between Maps' distance messages (one a second) the near
+     * view's distance drops with the car's speed, in Maps' own steps, a frame at most every
+     * GLIDE_TICK_MS and only on a change, for at most GLIDE_MAX_MS after Maps' last distance,
+     * never above Maps' value or below 0. Over 11,683 logged pairs on a Creta Electric, Maps'
+     * next distance was within 2 m of the glided one 9 times in 10 (Maps itself counts down
+     * with the speed the car gives Android Auto). A step back up of up to BACKSTEP_M (one of
+     * Maps' steps; 2% of messages) is held.
+     */
+    static final long GLIDE_TICK_MS = 250, GLIDE_MAX_MS = 1500;
+    static final int BACKSTEP_M = 50;
+    final Runnable glideTick = new Runnable() {
+        @Override
+        public void run() {
+            gliding = false;
+            glide();
+        }
+    };
     /**
      * Setting tbt_map_side_streets (with tbt_standard): where the side streets of a TURN come
      * from, since Android Auto sends no junction shape: the car navigation's map
@@ -313,8 +359,9 @@ final class AaTurns {
         String s = "[projection-tbt] AA turn: event " + event + " side " + turnSide + " angle " + turnAngle
                 + " number " + turnNumber + " -> type " + displayType + " dir " + direction;
         if (standardTurns) {
-            int[] n = standard(event, turnSide, displayType, direction, GUIDE_WINDOW);
-            s += ", near: type " + n[0] + " dir " + n[1];
+            int[] n = arHud || event == DESTINATION ? standard(event, turnSide, displayType, direction, GUIDE_WINDOW)
+                    : ownNear(event, turnSide, displayType, direction);
+            s += n == null ? ", near: none" : ", near: type " + n[0] + " dir " + n[1];
         }
         if (s.equals(lastLog)) return;   // Android Auto sends the same maneuver again about every 1.3 s
         lastLog = s;
@@ -381,6 +428,8 @@ final class AaTurns {
         }
         lanesLast = false;
         distanceCame();
+        phoneMeters = (unitFlags & 0xff) == METERS;
+        distanceAt = SystemClock.elapsedRealtime();
         setDistance(meters, e3, unitFlags);
         setTurnType(event, turnSide);
         sendTurn();
@@ -470,6 +519,11 @@ final class AaTurns {
     void stop() {
         distanceCame();
         roadSent = null;
+        window.release();
+        nearNow = false;
+        shownM = -1;
+        sentType = -1;
+        stopGlide();
         hasTurn = false;
         event = 0;
         road = null;
@@ -492,6 +546,7 @@ final class AaTurns {
     void end() {
         handler.removeCallbacks(tick);
         distanceCame();
+        stopGlide();
         if (junctions != null) {
             junctions.close();
             junctions = null;
@@ -506,19 +561,31 @@ final class AaTurns {
         if (awaitingDistance) return;   // a new maneuver: its own distance comes in a moment
         if (!hasTurn) return;   // a distance before this route's first turn: nothing to put it on
         int type = displayType, dir = direction, bar = 32, barErr = 0, sides = 65535;
+        float dist = distance;
+        boolean nr = false;
+        long n = SystemClock.elapsedRealtime();
         if (distance < 0f) {
             bar = 254;
             barErr = -2;
             if (displayType < 64) displayType = type = 2;
         } else if (standardTurns) {
-            int[] s = standard(event, turnSide, displayType, direction, meters);
+            int[] s;
+            if (arHud) {
+                s = standard(event, turnSide, displayType, direction, meters);
+            } else {
+                s = own(n);
+                nr = nearNow;
+                barErr = nr ? 0 : BAR_OFF;
+                if (nr && metric()) dist = shownM;
+            }
             type = s[0];
             dir = s[1];
             bar = s[2];
             // the car's own types draw the intersection from the side-street bits (one per
             // 22.5 degrees): 65535 is a road every way. The car's navigation sends 0 (the
-            // phone has no intersection shape either); the icons keep 65535
-            if (type < 64) sides = 0;
+            // phone has no intersection shape either); the icons keep 65535. Without an AR
+            // HUD, 0 also with destination and roundabout icons, as the car's navigation sends them
+            if (type < 64 || (!arHud && (isDestIcon(type) || roundaboutIconType(type)))) sides = 0;
             // ...but the car's map has it: the junction's roads around the arrow; or else the
             // roads its lanes lead to
             if (type == TYPE_TURN) {
@@ -537,9 +604,161 @@ final class AaTurns {
                 }
             }
         }
-        cluster.tbtInfo(type, sides, dir, distance, 0, 0, unit, bar, barErr);
+        if (!nr && !arHud && metric()) dist = NearWindow.mapsShown(meters);   // the far card in Maps' own steps too
+        if (!nr) nearNow = false;
+        cluster.tbtInfo(type, sides, dir, dist, 0, 0, unit, bar, barErr);
+        sentType = type;
+        sentSides = sides;
+        sentDir = dir;
+        sentDistance = dist;
+        sentLevel = bar;
         sendHudList();
-        sendHudDistance();
+        sendHudDistance(dist);
+        if (nr) glide();
+        else stopGlide();
+    }
+
+    /** the bar's off form (the car's: no bar outside its near views) */
+    static final int BAR_OFF = -1;
+
+    static boolean isDestIcon(int type) {
+        return type == DEST_AHEAD || type == DEST_RIGHT || type == DEST_LEFT;
+    }
+
+    static boolean roundaboutIconType(int type) {
+        return (type >= 96 && type <= 107) || (type >= 192 && type <= 203);
+    }
+
+    /** the distance is Maps' meters, shown in meters: its own rounding and the glide apply */
+    boolean metric() {
+        return phoneMeters && unit == Cluster.UNIT_M && meters >= 0 && meters < 1000;
+    }
+
+    /**
+     * {type, direction, bar} with standard turns and no AR HUD: the car's near view for this
+     * maneuver while NearWindow says so (nearNow), else the icon with the bar off. Destinations
+     * as standard().
+     */
+    int[] own(long n) {
+        if (event == DESTINATION) {
+            window.release();
+            nearNow = false;
+            return standard(event, turnSide, displayType, direction, meters);
+        }
+        int[] f = ownNear(event, turnSide, displayType, direction);
+        int m = nearMeters(n);
+        boolean rb = f != null && (f[0] == TYPE_ROUNDABOUT_LEFT || f[0] == TYPE_ROUNDABOUT_RIGHT);
+        float v = speed(n);
+        nearNow = f != null && window.near(turnId, rb, m, v);
+        if (!nearNow) {
+            shownM = -1;
+            return new int[] { displayType, direction, 0 };
+        }
+        if (window.started) {
+            shownM = -1;
+            Log.i("HMG-API", "[projection-tbt] AA near view from " + m + " m (" + (window.bySpeed ? Math.round(v) + " km/h: starts at "
+                    + window.span + " m" : "no car speed: the fixed " + window.span + " m") + ")");
+        }
+        int shown = shownM >= 0 && m > shownM && m - shownM <= BACKSTEP_M ? shownM : m;
+        shownM = shown;
+        return new int[] { f[0], f[1], window.bar(shown) };
+    }
+
+    /**
+     * Meters to the maneuver now: Maps' own rounding of its last distance, gliding down with the
+     * car's speed for up to GLIDE_MAX_MS after it (metric only; otherwise the phone's meters).
+     */
+    int nearMeters(long n) {
+        if (meters < 0 || !phoneMeters) return meters;
+        int maps = NearWindow.mapsShown(meters);
+        long dt = Math.min(Math.max(0L, n - distanceAt), GLIDE_MAX_MS);
+        float v = speed(n);
+        if (dt == 0 || !(v > 0f)) return maps;
+        return Math.min(maps, NearWindow.mapsShown(Math.max(0, Math.round(meters - v / 3.6f * dt / 1000f))));
+    }
+
+    /** the car's speed in km/h, NaN while it can't be read (read at most every SPEED_READ_MS) */
+    float speed(long n) {
+        if (car == null) return Float.NaN;
+        if (n - speedReadAt >= SPEED_READ_MS) {
+            speedReadAt = n;
+            float v = car.speedKmh();
+            if (v >= 0f && v <= NearWindow.SPEED_MAX_KMH) {
+                speedValue = v;
+                speedOkAt = n;
+            }
+        }
+        return n - speedOkAt <= SPEED_FRESH_MS ? speedValue : Float.NaN;
+    }
+
+    /** the near view's next glide frame, while Maps' last distance is recent and the car moves */
+    void glide() {
+        long n = SystemClock.elapsedRealtime();
+        if (!nearNow || !metric() || n - distanceAt >= GLIDE_MAX_MS || !(speed(n) > 0f) || !navLive || awaitingDistance) {
+            stopGlide();
+            return;
+        }
+        if (gliding) {
+            return;
+        }
+        if (sentType >= 0 && n > distanceAt) {
+            int m = nearMeters(n);
+            int shown = shownM >= 0 && m > shownM && m - shownM <= BACKSTEP_M ? shownM : m;
+            int level = window.bar(shown);
+            if (shown != sentDistance || level != sentLevel) {
+                shownM = shown;
+                sentDistance = shown;
+                sentLevel = level;
+                cluster.tbtInfo(sentType, sentSides, sentDir, shown, 0, 0, unit, level, 0);
+                sendHudDistance(shown);
+            }
+        }
+        gliding = true;
+        handler.postDelayed(glideTick, GLIDE_TICK_MS);
+    }
+
+    void stopGlide() {
+        if (!gliding) return;
+        gliding = false;
+        handler.removeCallbacks(glideTick);
+    }
+
+    /**
+     * The near view's {type, direction} for a maneuver on a car without an AR HUD (null: it has
+     * none, the card stays): as the car's own near views on a Creta Electric (India), from a
+     * parked sweep of every type and angle and its navigation's own frames on the road.
+     * - Turns (slight, normal, sharp; a name change with a side): TURN (13) at 45/90/135 to
+     *   the side, as standard().
+     * - U-turns: U_TURN (31), 90 right, 270 left, as standard().
+     * - Forks and on-ramps: the cluster's take-the-branch views, 19 right and 20 left, at 0.
+     *   (standard(), for the AR HUD: FORK_2 25 at 90/270, on-ramps TURN 45/315.)
+     * - Off-ramps: EXIT_RIGHT/EXIT_LEFT (17/18) at 0 (standard(): at 90/270). The car's own
+     *   navigation drew its highway exit so.
+     * - Roundabouts: 32, or 33 for the clockwise icons, at the exit's direction, as standard().
+     * - Straight, merge, ferries and anything without a side: none; the card has no bar.
+     *   (standard(): TURN 0 for straight and merge, the icon with the bar for the rest.)
+     */
+    static int[] ownNear(int ev, int side, int icon, int iconDir) {
+        boolean r = side == RIGHT, l = side == LEFT;
+        switch (ev) {
+            case NAME_CHANGE: case TURN:
+                return r || l ? new int[] { TYPE_TURN, r ? 90 : 270 } : null;
+            case SLIGHT_TURN:
+                return r || l ? new int[] { TYPE_TURN, r ? 45 : 315 } : null;
+            case SHARP_TURN:
+                return r || l ? new int[] { TYPE_TURN, r ? 135 : 225 } : null;
+            case U_TURN:
+                return new int[] { TYPE_U_TURN, r ? 90 : 270 };
+            case ON_RAMP: case FORK:
+                return r || l ? new int[] { r ? TYPE_BRANCH_RIGHT : TYPE_BRANCH_LEFT, 0 } : null;
+            case OFF_RAMP:
+                return r || l ? new int[] { r ? TYPE_EXIT_RIGHT : TYPE_EXIT_LEFT, 0 } : null;
+            case ROUNDABOUT_EXIT: case ROUNDABOUT_ENTER_AND_EXIT:
+                if (!roundaboutIconType(icon)) return null;
+                return new int[] { clockwiseIcon(icon) ? TYPE_ROUNDABOUT_LEFT : TYPE_ROUNDABOUT_RIGHT, iconDir };
+            default:
+                return null;
+        }
     }
 
     static final int NO_ANGLE = 999;
@@ -931,8 +1150,7 @@ final class AaTurns {
     }
 
     /** The HUD's distance: whole number (up to 4095) and tenths for km/mi. */
-    void sendHudDistance() {
-        float d = distance;
+    void sendHudDistance(float d) {
         int u = unit;
         if (d < 0f || u < 0 || u > 4) return;
         int whole = Math.min((int) d, 4095);

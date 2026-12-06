@@ -196,6 +196,10 @@ public final class Tbt extends ModEntry {
                                     t.standardTurns = WirelessImport.bool(mod, "tbt_standard", false);
                                     if (mapSideStreets(mod)) t.junctions = new MapJunction(app.context, handler);
                                     t.laneSideStreets = t.standardTurns && mod.settingBoolean("tbt_lane_side_streets", false);
+                                    StringBuilder hud = new StringBuilder();
+                                    t.arHud = ArHud.present(app.context, hud);
+                                    t.car = new CarLink(mod, app.context, "Android Auto turns");
+                                    mod.log("Android Auto: " + hud + (t.arHud ? "" : "; near views timed by the car's speed"));
                                     mod.log("Android Auto: navigation callback received; cluster bridge created"
                                             + (t.standardTurns ? " (standard turns"
                                                     + (t.laneSideStreets ? ", intersections from the lanes" : "")

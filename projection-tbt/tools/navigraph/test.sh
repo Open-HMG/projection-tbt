@@ -14,6 +14,6 @@ ${CC:-clang} -O1 -Wall -Wextra -Werror -Wno-unused-function "$HERE/navigraph_tes
 "$T/navigraph_test" "$HERE/../../files/libtbtnavigraph.so" ${NAVI_LIB:+"$NAVI_LIB"}
 W=$HERE/../../src/hmgapi/mods/tbt
 javac --release 8 -Xlint:-options -nowarn -d "$T" $(find "$HERE/test" -name '*.java') \
-    "$W/NaviGraph.java" "$W/MapJunction.java" "$W/AaTurns.java" "$W/AaDump.java" $(ls "$W/AaNavState.java" 2>/dev/null) \
+    "$W/NaviGraph.java" "$W/MapJunction.java" "$W/AaTurns.java" "$W/AaDump.java" "$W/NearWindow.java" "$W/CarSide.java" $(ls "$W/AaNavState.java" 2>/dev/null) \
     $(find "$HERE/../aaturns/stubs" -name '*.java' ! -path '*/android/content/*' ! -path '*/android/os/SystemClock.java')
 java -cp "$T" hmgapi.mods.tbt.NaviGraphTest

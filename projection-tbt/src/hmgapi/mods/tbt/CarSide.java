@@ -1,0 +1,10 @@
+package hmgapi.mods.tbt;
+
+/**
+ * What the turn-by-turn needs from the car beyond HMG-API's Cluster, given to AaTurns and
+ * CpTurns by the app they run in (Tbt, Dipo); host tests give their own.
+ */
+public interface CarSide {
+    /** the car's speed in km/h, NaN when it can't be read */
+    float speedKmh();
+}
