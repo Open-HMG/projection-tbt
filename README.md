@@ -108,7 +108,17 @@ HMG-API has them:
 
 | For | Points | Where it stands |
 |---|---|---|
-| The distance bar under Android Auto and CarPlay, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `framework.navi_tbt_trap_info.bar_graph_level` | not proposed to HMG-API yet |
+| The distance bar under Android Auto, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `framework.navi_tbt_trap_info.bar_graph_level` | not proposed to HMG-API yet; meanwhile by name (below) |
+| Whether the car has an AR HUD ([docs/cluster-turns.md](docs/cluster-turns.md#without-an-ar-hud)) | `framework.usm_manager.get_hud_ar_view` | not proposed yet; meanwhile by name |
+
+Until then these are reached by name, on classes HMG-API's points give, and fail safe (logged,
+the feature off) where a name isn't there:
+
+- `NavigationCluster.updateTBTTrapInfo` (17 ints) and `updateTBTTrapInfoNew` (one
+  argument), hooked on the class of `framework.navigation_cluster.update_tbt_info`, in the car
+  navigation (`TrapBar`);
+- `NaviTbtTrapInfo`'s `Parcel` constructor and its `barGraphLevel` field (`TrapBar.copy`);
+- `USMManager.getHUD_ARView()`, called on `framework.usm_manager.new` (`ArHud`).
 
 ### Still to come over
 
