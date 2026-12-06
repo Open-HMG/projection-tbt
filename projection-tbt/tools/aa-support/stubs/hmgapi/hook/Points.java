@@ -18,5 +18,10 @@ public final class Points {
     public static java.lang.reflect.Field field(ClassLoader cl, String point) { return null; }
     /** no framework on the host: every framework object is missing */
     public static Object newInstance(ClassLoader cl, String point, Object... args) { throw new IllegalStateException("no " + point); }
-    public static java.lang.reflect.Method method(ClassLoader cl, String point) { throw new IllegalStateException("no " + point); }
+    public static java.lang.reflect.Method method(ClassLoader cl, String point) {
+        if ("framework.navigation_cluster.update_tbt_info".equals(point)) {
+            for (java.lang.reflect.Method m : FakeNavigationCluster.class.getDeclaredMethods()) if (m.getName().equals("updateTBTInfo")) return m;
+        }
+        throw new IllegalStateException("no " + point);
+    }
 }

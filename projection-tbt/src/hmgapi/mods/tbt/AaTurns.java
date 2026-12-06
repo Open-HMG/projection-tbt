@@ -503,6 +503,7 @@ final class AaTurns {
             if (!rerouting || !navLive) return;
             rerouteShown = true;
             cluster.tbtInfo(TYPE_RECALCULATING, 65535, 0f, 0f, -3, 0, 15, 0, -1);
+            trap(TYPE_RECALCULATING, 0, -1, SystemClock.elapsedRealtime());
         }
     };
 
@@ -518,6 +519,7 @@ final class AaTurns {
     /** The car's navigation took over (focus native), or the route ended: forget the turn. */
     void stop() {
         distanceCame();
+        trap(0, 0, -1, SystemClock.elapsedRealtime());
         roadSent = null;
         window.release();
         nearNow = false;
@@ -607,6 +609,7 @@ final class AaTurns {
         if (!nr && !arHud && metric()) dist = NearWindow.mapsShown(meters);   // the far card in Maps' own steps too
         if (!nr) nearNow = false;
         cluster.tbtInfo(type, sides, dir, dist, 0, 0, unit, bar, barErr);
+        trap(type, bar, barErr, n);
         sentType = type;
         sentSides = sides;
         sentDir = dir;
@@ -616,6 +619,23 @@ final class AaTurns {
         sendHudDistance(dist);
         if (nr) glide();
         else stopGlide();
+    }
+
+    /**
+     * The bar the cluster draws is the trap frame's (TrapBar, in the car navigation), not the
+     * turn frame's: the level of the car's own types near a maneuver goes there, 0 otherwise,
+     * when it changes and every TRAP_RESEND_MS while it's on.
+     */
+    int trapLevel;
+    long trapAt;
+    static final long TRAP_RESEND_MS = 2000;
+
+    void trap(int type, int bar, int barErr, long n) {
+        int level = type < 64 && barErr == 0 && bar > 0 && bar <= 100 ? bar : 0;
+        if (level == trapLevel && (level == 0 || n - trapAt < TRAP_RESEND_MS)) return;
+        trapLevel = level;
+        trapAt = n;
+        if (car != null) car.bar(level);
     }
 
     /** the bar's off form (the car's: no bar outside its near views) */
@@ -710,6 +730,7 @@ final class AaTurns {
                 sentDistance = shown;
                 sentLevel = level;
                 cluster.tbtInfo(sentType, sentSides, sentDir, shown, 0, 0, unit, level, 0);
+                trap(sentType, level, 0, n);
                 sendHudDistance(shown);
             }
         }
