@@ -329,6 +329,8 @@ public final class AaTurnsTest {
         noArHud();
         trapBar();
         lanes();
+        noDistance();
+        awayFromTurn();
         hudNextTurn();
         mapSideStreets();
         laneSideStreets();
@@ -522,9 +524,13 @@ public final class AaTurnsTest {
         t.nextTurnDistance(271, 13, 271, METERS);
         g = calls();
         check("Maps' next distance: 270 (bar: 270 of 300 m is 360 of the table's 400: 100): " + g, g.contains("tbt 13 0 90.0 270.0 0 0 0 100 0"));
-        t.nextTurnDistance(300, 15, 300, METERS);
+        t.nextTurnDistance(285, 15, 285, METERS);
         g = calls();
-        check("a step back up by 30 m: held at 270: " + g, g.contains("tbt 13 0 90.0 270.0 "));
+        check("a step back up by 14 m (Maps: 290): held at 270: " + g, g.contains("tbt 13 0 90.0 270.0 "));
+        t.nextTurnDistance(291, 15, 291, METERS);
+        g = calls();
+        check("20 m above the lowest (271): moving away, decided afresh: 290 shown, its bar from the start (100): " + g,
+                g.contains("tbt 13 0 90.0 290.0 0 0 0 100 0"));
         kmh = 0f;
         h.advance(250);
         check("stopped: no glide: " + c.calls, c.calls.isEmpty());
@@ -544,6 +550,93 @@ public final class AaTurnsTest {
         a.nextTurnDistance(300, 20, 300, METERS);
         g = calls();
         check("AR HUD: a fork is FORK_2 (25) at 90: " + g, g.contains("tbt 25 0 90.0 300.0 0 0 0 60 0"));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /**
+     * A step with no distance: Maps' depart steps leave it out (the library reads 0 m), and a
+     * reroute's first maneuver sometimes comes with the depart's. Never a "0 m" card or near view.
+     */
+    static void noDistance() {
+        final int RIGHT = 2, TURN = 4, METERS = 1, DEPART = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 0f;
+        AaTurns t = own(h, true);
+        t.nextTurn("Head west", 3, DEPART, -1, 0);
+        String g = calls();
+        t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("route start, parked: the depart step's 0 m isn't shown: " + g, !g.contains("tbt"));
+        h.advance(2000);
+        for (int i = 0; i < 5; i++) t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("...however long it lasts: " + g, !g.contains("tbt"));
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(120, 10, 120, METERS);
+        g = calls();
+        check("the first turn with its distance: shown (near at 120 m): " + g, g.contains("tbt 13 0 90.0 120.0 0 0 0"));
+        // a reroute: depart, then the first turn with the depart's missing distance, then its own
+        t.status(3);
+        t.status(1);
+        t.nextTurn("Head north", 3, DEPART, -1, 0);
+        t.nextTurnDistance(0, 0, 0, METERS);
+        h.advance(1500);
+        g = calls();
+        check("reroute: the depart step's 0 m isn't shown, nor the no-distance frame 1 s on: " + g, !g.contains("tbt"));
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(0, 0, 0, METERS);
+        h.advance(500);
+        g = calls();
+        check("its first turn with 0 m (the depart's): not shown: " + g, !g.contains("tbt"));
+        t.nextTurnDistance(30, 3, 30, METERS);
+        g = calls();
+        check("then its own distance: shown: " + g, g.contains("tbt 13 0 90.0 30.0 0 0 0"));
+        t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("a later 0 m (at the turn): shown, it's real: " + g, g.contains("tbt 13 0 90.0 0.0 0 0 0"));
+        t.status(2);
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** a missed turn crept away from: the near view is decided afresh, not held at its last bar (6 Dec log) */
+    static void awayFromTurn() {
+        final int RIGHT = 2, TURN = 4, METERS = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 15f;
+        bars.clear();
+        AaTurns t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        int[] logged = { 34, 29, 28, 67, 62, 56, 48, 44, 42, 43, 45, 47, 50, 52, 56, 60, 58, 49, 41, 116 };
+        StringBuilder shown = new StringBuilder();
+        for (int m : logged) {
+            h.advance(1000);
+            t.nextTurnDistance(m, 10, m, METERS);
+            String g = calls();
+            int at = g.lastIndexOf("tbt 13 0 90.0 ");
+            shown.append(at < 0 ? "-" : g.substring(at + 14, g.indexOf('.', at + 14))).append(' ');
+        }
+        String s = shown.toString().trim();
+        check("near view decided afresh when the distance rises 20 m above its lowest (28 -> 67, 42 -> 116), held within it: " + s,
+                s.equals("30 30 30 70 60 60 50 40 40 40 40 40 40 40 40 40 40 40 40 120"));
+        check("and the bar with it (trap levels sent): " + bars, bars.contains(20) && bars.size() >= 3 && bars.get(bars.size() - 1) > 20);
+        kmh = 5f;
+        c = new Cluster();
+        t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        int[] still = { 114, 115, 116, 117, 117, 118, 118, 119, 119, 120, 119, 118 };
+        shown.setLength(0);
+        for (int m : still) {
+            h.advance(1000);
+            t.nextTurnDistance(m, 10, m, METERS);
+            String g = calls();
+            int at = g.lastIndexOf("tbt 13 0 90.0 ");
+            shown.append(at < 0 ? "-" : g.substring(at + 14, g.indexOf('.', at + 14))).append(' ');
+        }
+        check("standing at a light (GPS drift +6 m, logged): held: " + shown, shown.toString().trim().equals("110 110 110 110 110 110 110 110 110 110 110 110"));
         Car.unit = Car.DISTANCE_MILES;
     }
 
