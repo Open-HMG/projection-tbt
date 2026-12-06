@@ -16,4 +16,13 @@ public interface CarSide {
      * tenths or 15, TG); 65535 15 15 0 clears it
      */
     void remainDis(int distance, int unit, int decimal, int junction);
+
+    /** the car's heading, whole degrees clockwise from north, -1 when none is fresh */
+    int heading();
+
+    /**
+     * the car navigation sends the arrival frame in place of its compass for this long (0: no
+     * longer): our arrival screen at the end of guidance (NaviArrival)
+     */
+    void arrivalHold(long ms);
 }

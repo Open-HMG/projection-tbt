@@ -235,5 +235,14 @@ public final class AaSupportTest {
         check(TrapBar.active(50, 1000, 6000, true) && !TrapBar.active(50, 1000, 6001, true), "a level is good for 5 s");
         check(!TrapBar.active(50, 1000, 2000, false) && !TrapBar.active(0, 1000, 2000, true), "not without a phone guiding, nor at 0");
         System.out.println("ok    distance bar in the trap frame: " + (checks - before) + " checks");
+        before = checks;
+        Object[] compass = { 8, 0, 112.5f, 0f, 0, 0, 0, 0, -1 };
+        check(NaviArrival.hold(compass, 1000, 2000) && Integer.valueOf(3).equals(compass[0]) && Integer.valueOf(-3).equals(compass[4]),
+                "the navigation's compass becomes the arrival frame while held");
+        Object[] late = { 8, 0, 112.5f, 0f, 0, 0, 0, 0, -1 };
+        check(!NaviArrival.hold(late, 2000, 2000) && Integer.valueOf(8).equals(late[0]), "the hold lapses by itself");
+        Object[] turn = { 13, 0, 90f, 100f, 0, 0, 0, 30, 0 };
+        check(!NaviArrival.hold(turn, 1000, 2000) && Integer.valueOf(13).equals(turn[0]), "its other frames go through");
+        System.out.println("ok    arrival screen hold in the navigation: " + (checks - before) + " checks");
     }
 }

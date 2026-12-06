@@ -23,10 +23,45 @@ class CarLink implements CarSide {
     private long retryAt;
     private boolean told;
 
+    /** the car navigation's GPS broadcast: its heading, whole degrees clockwise from north, about once a second */
+    static final String GPS_ACTION = "com.hkmc.telematics.gis.action.NAVI_GPS_CHANGED";
+    static final String HEADING_EXTRA = "com.hkmc.telematics.gis.extra.HEADING";
+    static final long HEADING_FRESH_MS = 5000;
+    private volatile int headingDeg = -1;
+    private volatile long headingAt;
+
     CarLink(ModContext mod, Context context, String who) {
         this.mod = mod;
         this.context = context;
         this.who = who;
+        if (context == null) return;
+        try {
+            context.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, android.content.Intent i) {
+                    int d = i.getIntExtra(HEADING_EXTRA, -1);
+                    if (d < 0 || d > 360) return;
+                    headingDeg = d % 360;
+                    headingAt = SystemClock.elapsedRealtime();
+                }
+            }, new android.content.IntentFilter(GPS_ACTION));
+        } catch (Throwable t) {
+            mod.error(who + ": the car's heading (no compass at the end of guidance)", t);
+        }
+    }
+
+    @Override
+    public int heading() {
+        return headingDeg >= 0 && SystemClock.elapsedRealtime() - headingAt <= HEADING_FRESH_MS ? headingDeg : -1;
+    }
+
+    @Override
+    public void arrivalHold(long ms) {
+        try {
+            context.sendBroadcast(new android.content.Intent(NaviArrival.ACTION).setPackage(TrapBar.NAVIGATION).putExtra("ms", ms));
+        } catch (Throwable t) {
+            mod.error(who + ": arrival screen", t);
+        }
     }
 
     @Override
