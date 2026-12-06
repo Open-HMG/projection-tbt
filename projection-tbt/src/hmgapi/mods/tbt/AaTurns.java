@@ -2,6 +2,7 @@ package hmgapi.mods.tbt;
 
 import android.content.Context;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.util.Log;
 
@@ -257,25 +258,25 @@ final class AaTurns {
                     cluster.destinationName(0, road);
                     distance = -1f;
                 } else {
-                    cluster.crossroadName(road);
+                    sendRoad(road);
                     setTurnType(ev, turnSide);
                 }
                 break;
             case NAME_CHANGE: case SLIGHT_TURN: case TURN: case SHARP_TURN: case STRAIGHT: case MERGE:
-                cluster.crossroadName(road);
+                sendRoad(road);
                 setTurnType(ev, turnSide);
                 break;
             case U_TURN:
                 if (side == UNSPECIFIED) turnSide = LEFT;
-                cluster.crossroadName(road);
+                sendRoad(road);
                 setTurnType(ev, turnSide);
                 break;
             case ON_RAMP: case OFF_RAMP: case FORK: case FERRY_BOAT:
-                cluster.crossroadName(road);
+                sendRoad(road);
                 setRampType(ev, turnSide);
                 break;
             case ROUNDABOUT_EXIT: case ROUNDABOUT_ENTER_AND_EXIT:
-                cluster.crossroadName(road);
+                sendRoad(road);
                 setRoundaboutType(ev, turnSide, turnAngle);
                 break;
             case DESTINATION:
@@ -285,7 +286,7 @@ final class AaTurns {
                 // last distance until Android Auto sends its own (ch0iiih's 0.1.82)
                 if (was != DESTINATION) meters = -1;
                 // its text, not the last turn's road (ch0iiih's 0.1.84)
-                cluster.crossroadName(road == null ? "" : road);
+                sendRoad(road == null ? "" : road);
                 displayType = side == RIGHT ? DEST_RIGHT : side == LEFT ? DEST_LEFT : DEST_AHEAD;
                 direction = 0;
                 break;
@@ -322,6 +323,39 @@ final class AaTurns {
 
     /** the last maneuver line logged */
     String lastLog;
+
+    // ---- the road line
+
+    static final String ROUNDABOUT_PREFIX = "At the roundabout, ";
+    /** the road line as last sent, and when (a slow refresh covers a cluster that missed one) */
+    String roadSent;
+    long roadAt;
+    static final long ROAD_REFRESH_MS = 10000;
+
+    /**
+     * The road line, as the car's own navigation sends it: only when it changes (and again
+     * every ROAD_REFRESH_MS), not with every resend of the maneuver (about every 1.3 s).
+     */
+    void sendRoad(String r) {
+        r = roadText(r);
+        long n = SystemClock.elapsedRealtime();
+        if (r != null && r.equals(roadSent) && n - roadAt < ROAD_REFRESH_MS) return;
+        roadSent = r;
+        roadAt = n;
+        cluster.crossroadName(r);
+    }
+
+    /**
+     * Maps' roundabout line "At the roundabout, take the 2nd exit" is cut off by the cluster
+     * before the exit (a Creta Electric's): "Take the 2nd exit" fits, and the icon shows the
+     * roundabout. Any other text as it is.
+     */
+    static String roadText(String road) {
+        if (road == null || road.length() <= ROUNDABOUT_PREFIX.length()
+                || !road.regionMatches(true, 0, ROUNDABOUT_PREFIX, 0, ROUNDABOUT_PREFIX.length())) return road;
+        String rest = road.substring(ROUNDABOUT_PREFIX.length()).trim();
+        return rest.isEmpty() ? road : Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
+    }
 
     void nextTurnDistance(int meters, int seconds, int e3, int unitFlags) {
         if ((unitFlags & FLAG_AHEAD) != 0) {
@@ -435,6 +469,7 @@ final class AaTurns {
     /** The car's navigation took over (focus native), or the route ended: forget the turn. */
     void stop() {
         distanceCame();
+        roadSent = null;
         hasTurn = false;
         event = 0;
         road = null;
