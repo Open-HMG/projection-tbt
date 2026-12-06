@@ -54,6 +54,10 @@ The same setting puts CarPlay's turns in the car's own format too (`CpTurns.stan
 
 On-ramps and ferries keep their icon, with the bar. CarPlay has no reroute status in its maneuvers, so there is no "Recalculating..." for it.
 
+On a car without an AR HUD, CarPlay's near views follow Android Auto's instead
+([cluster-turns.md](cluster-turns.md#without-an-ar-hud)); with one, or when it can't be told,
+this table as it is.
+
 Farther out, and with the setting off, 8, 13 / 14, 20 / 21 and 26 get the icons of the
 maneuvers they're like (exit 81 / 82, fork 174 / 173, turn, U-turn). The turn-by-turn
 build's table (ported from DiPO) gave them none, nor 22 / 23 with an exit angle, so nothing
@@ -164,10 +168,10 @@ up in any capture.
 
 ### The bar in the car navigation's own frame
 
-The bar goes the other way: from Android Auto's side to the car's navigation, which
+The bar goes the other way: from the phone's side to the car's navigation, which
 already has the right speed limit. On every car, with standard turns on:
 
-1. **In GPM**, `AaTurns` sends the level its near view shows (the car's own types only, 0
+1. **In GPM** (Android Auto) and **in DiPO** (CarPlay), `AaTurns` and `CpTurns` send the level their near view shows (the car's own types only, 0
    otherwise) to the car navigation (`hmgapi.mods.tbt.BAR`, extra `level`, 10-100) when it
    changes, every 2 s while it's on, and 0 when guidance stops.
 2. **In the car's navigation** (`com.mnsoft.navi`), `TrapBar` puts it into each trap frame
@@ -185,6 +189,27 @@ the class of `framework.navigation_cluster.update_tbt_info` (README, "Hook point
 is waiting for"). The same approach has run on a Creta Electric (India) since November
 2026: the bar fills near turns and the speed-limit sign stays the car's. Not checked on an
 AR HUD car.
+
+## Recommendation: the speed-timed near view on AR HUD cars too
+
+AR HUD cars keep the 457 m window, the `FORK_2` and on-ramp `TURN` types and the exact
+distance only because nobody with an AR HUD has tried the other behaviour. They would likely
+be better off with the speed-timed near view of cars without one:
+
+- **The 457 m is the US car navigation's own window** (1,500 ft), which this mod copied so the
+  AR HUD saw what it sees from the car's navigation. Nothing found here says the AR HUD needs
+  that length: in AR mode it gets only the turn type, angle, distance and bar, with no other
+  map data, and draws its arrow from whatever near view comes.
+- **A fixed distance is a different time at each speed:** 457 m is 23-120 s ahead in town
+  (too early for the arrow to mean "this junction") and 16 s at 100 km/h. 15 s ahead (20 s
+  for a roundabout) at the car's speed is the Creta Electric's own 300 m / 400 m at 72 km/h,
+  and on that car 67 near views on the road started 15 s (turns) and 19 s (roundabouts)
+  ahead at the median, none under 8 s.
+- **What to check on an AR HUD car first:** that the AR arrow starts and animates when the
+  near view starts at 150-600 m instead of 457 m, that the take-the-branch views (19 / 20)
+  and `EXIT_*` at 0 animate as `FORK_2` and `EXIT_*` at 90 / 270 do, and that the countdown in
+  Maps' steps doesn't make the arrow jump. Turning it on is then `ArHud.present` answering
+  false for those cars, with no other change.
 
 ## Checking on a car
 

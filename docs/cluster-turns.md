@@ -108,6 +108,13 @@ where it can't be told, keeps the table above, which the AR HUD was tested with.
   back up by less than one of its steps.
 - Side streets are 0 with the destination and roundabout icons too, as the car sends them.
 
+**CarPlay** (`CpTurns.own()`) does the same on the iPhone's meters to the maneuver
+(RouteGuidanceUpdate item 10): keep left / right and change highway (13 / 14, 52 / 53) as
+take-the-branch 20 / 19 at 0, highway off-ramps (8, 22, 23) as `EXIT_LEFT` / `EXIT_RIGHT` at 0,
+turns, U-turns and roundabouts as its standard table, straight, on-ramps and ferries the card.
+The distance is the iPhone's own figure (item 11), with no countdown: its rounding isn't
+known here, and a countdown in other steps could disagree with the phone's screen.
+
 `ArHud` reads `USMManager.getHUD_ARView()` (by name, on HMG-API's `framework.usm_manager.new`):
 1-6 and 0x11-0x15 an AR HUD, 0 and 0x1f none, anything else or a failure counts as one, and the
 log says which.
@@ -120,6 +127,10 @@ what's on the cluster stays until a real distance comes. A new maneuver's frame 
 to 1 s for its own distance, which the library sends 10-30 ms after the maneuver; before, it
 went out with the last one's few meters.
 
+CarPlay: a start of route with "0", or a new current maneuver whose first figure is 0, isn't
+sent either, and a new current maneuver no longer keeps the last one's formatted distance
+(item 11): its own comes, or its meters, as for the meters before (issue #24).
+
 ## The end of guidance
 
 With the car's own format: when Maps ends guidance within 100 m of the destination (it does
@@ -129,6 +140,11 @@ when guidance ends elsewhere, the compass goes out 3 times in the car's form (ty
 car's heading from its `NAVI_GPS_CHANGED` broadcast, mirrored onto 22.5 degree steps): the
 car navigation resumes its compass but only sends it when the heading moves. With no heading,
 the blank as before. Measured on a Creta Electric.
+
+CarPlay: when the iPhone's route ends (state 0), the arrival screen if it had arrived (state 2)
+or ended within 100 m of the destination (item 7), then the compass; with no heading, what's
+shown stays, as before. Not when DiPO stops route guidance (the car took it back). Not tested
+on a car with CarPlay.
 
 ## Roundabouts
 
@@ -205,6 +221,11 @@ from 25 s ahead at the car's speed (200-1000 m, 500 m with no speed, metric only
 stays for the maneuver, and goes with the step; the distance beside it is
 `updateRemainDis` (HMG-API's `framework.navigation_cluster.update_remain_dis`), without which
 the cluster draws an empty box there. Measured in parked tests on a Creta Electric.
+
+CarPlay's lanes (LaneGuidance, each lane's angles and the highlighted ones) go through the same
+frame and window, on the iPhone's meters to the maneuver; a U-turn lane is the U-turn arrow for
+the traffic side. When the iPhone sends no meters, the lanes show at once, as before. Every car,
+whatever the setting.
 
 ## Checking on a car
 
