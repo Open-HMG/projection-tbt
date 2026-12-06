@@ -62,7 +62,7 @@ public final class AaTurnsTest {
 
         String lanes = "02" + "01aabbcc" + "02000000";
         t.nextTurn(lanes, 0, 34, 0, 0);
-        expect("lanes (count, a free byte, lane types; arrows from byte 19)", "lanes f102000102" + "0000000000000000000000000000" + "aabbcc");
+        expect("lanes 1.5 km out: held back (they show from 25 s ahead, 500 m with no speed)");
         t.nextTurn(lanes, 0, 34, 0, 0);
         expect("same lanes: not resent");
         t.nextTurn("02zz", 0, 34, 0, 0);
@@ -71,8 +71,10 @@ public final class AaTurnsTest {
         t.nextTurn("Oak Ave", LEFT, 64, 270, TURN | 255 << 8);
         t.nextTurnDistance(800, 0, 500, MILES | 0x200);
         t.nextTurnDistance(90, 9, 295000, FEET);
-        expect("distance between the turns ahead and their end: HUD list gets the next turn",
-                "tbt 67 65535 90.0 295.0 0 0 3 32 0", "hud f202434600" + utf16("Main St"), "2c 3 0 295 0 0 0 0 0 0");
+        expect("distance between the turns ahead and their end: HUD list gets the next turn; 90 m: the lanes (no navigation"
+                + " message: the library's frame: count, a free byte, lane types; arrows from byte 19)",
+                "tbt 67 65535 90.0 295.0 0 0 3 32 0", "hud f202434600" + utf16("Main St"), "2c 3 0 295 0 0 0 0 0 0",
+                "lanes f102000102" + "0000000000000000000000000000" + "aabbcc");
         t.nextTurn(null, 0, 67, 0, 1);
         expect("end of the turns ahead: the cluster's list", "list {1 70 270 [Oak Ave] [] " + (800 / 1609f) + " 2}");
         t.nextTurnDistance(80, 8, 262000, FEET);
@@ -326,6 +328,7 @@ public final class AaTurnsTest {
         roadLine();
         noArHud();
         trapBar();
+        lanes();
         hudNextTurn();
         mapSideStreets();
         laneSideStreets();
@@ -396,6 +399,11 @@ public final class AaTurnsTest {
             @Override
             public void bar(int level) {
                 bars.add(level);
+            }
+
+            @Override
+            public void remainDis(int distance, int unit, int decimal, int junction) {
+                c.calls.add("remain " + distance + " " + unit + " " + decimal + " " + junction);
             }
         };
     }
@@ -580,6 +588,73 @@ public final class AaTurnsTest {
         i.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
         i.nextTurnDistance(100, 10, 100, METERS);
         check("standard turns off (the icons): never a bar: " + bars, bars.isEmpty());
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /**
+     * Lanes from the navigation message with every arrow (LaneFrame), from 25 s ahead, with
+     * the distance beside them (remain). The frames are the ones a Creta Electric's cluster
+     * drew in parked tests.
+     */
+    static void lanes() {
+        final int RIGHT = 2, LEFT = 1, TURN = 4, METERS = 1, S = 1, L = 4, R = 5;
+        String frame = Cluster.hex(LaneFrame.of(new int[][][] { { { L }, { S, L }, { S }, { R } }, { { 1 }, { 1, 0 }, { 0 }, { 0 } } }));
+        check("lane frame: left (white: two lanes recommended), straight+left as one arrow (0x09 0x0c, straight white, left grey),"
+                + " straight and right grey: " + frame,
+                frame.equals("f10400010d0303" + "00000000" + "0000000000000000" + "070000" + "090c00" + "010000" + "03"));
+        String one = Cluster.hex(LaneFrame.of(new int[][][] { { { L }, { S } }, { { 1 }, { 0 } } }));
+        check("one lane recommended: blue (2): " + one, one.startsWith("f1020002"));
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 72f;
+        AaTurns t = own(h, true);
+        t.nextTurn(Dumps.step(7, "Oak Ave", new int[] { L, 1 }, new int[] { S, 1, L, 0 }, new int[] { S, 0 }, new int[] { R, 0 }), 0, 33, 0, 0);
+        t.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
+        t.nextTurnDistance(900, 45, 900, METERS);
+        String g = calls();
+        check("lanes 900 m out at 72 km/h: held back (they show from 25 s ahead: 500 m): " + g, !g.contains("lanes") && !g.contains("remain"));
+        t.nextTurnDistance(520, 26, 520, METERS);
+        g = calls();
+        check("500 m (Maps' step): the lanes with the turn's distance beside them: " + g,
+                g.endsWith("lanes " + frame + ", remain 500 0 0 0]"));
+        t.nextTurnDistance(451, 23, 451, METERS);
+        g = calls();
+        check("450 m: the distance beside them follows, the lanes aren't resent: " + g, g.contains("remain 450 0 0 0") && !g.contains("lanes"));
+        kmh = 18f;
+        h.advance(2000);
+        t.nextTurnDistance(380, 40, 380, METERS);
+        g = calls();
+        check("slower (the window would be 200 m): they stay for the step: " + g, g.contains("remain 400 0 0 0") && !g.contains("lanes"));
+        t.nextTurn(Dumps.step(8, "Elm St"), 0, 33, 0, 0);
+        g = calls();
+        check("the next step's message, without lanes: the strip and its distance go at once: " + g,
+                g.equals("[lanes f1, remain 65535 15 15 0]"));
+        kmh = 72f;
+        h.advance(2000);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(1500, 80, 1500, METERS);
+        t.nextTurn(Dumps.step(8, "Elm St", new int[] { S, 0 }, new int[] { R, 1 }), 0, 33, 0, 0);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(1200, 60, 1200, METERS);
+        g = calls();
+        check("lanes 1.2 km out (km): never, whatever the speed: " + g, !g.contains("lanes f102"));
+        t.nextTurnDistance(300, 15, 300, METERS);
+        g = calls();
+        check("300 m: on, 300 beside them: " + g, g.contains("lanes f102") && g.contains("remain 300 0 0 0"));
+        t.status(2);
+        g = calls();
+        check("guidance over: the strip and the distance beside it cleared: " + g, g.contains("lanes f1,") && g.contains("remain 65535 15 15 0"));
+        check("remainOf: 999 m, 1000 m as 1.0 km, 2.3 km, 25 km (no tenths from 10), 0.3 mi, 450 ft",
+                java.util.Arrays.toString(AaTurns.remainOf(999, Cluster.UNIT_M)).equals("[999, 0, 0, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(1000, Cluster.UNIT_M)).equals("[1, 1, 0, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(2.3f, Cluster.UNIT_KM)).equals("[2, 1, 3, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(25f, Cluster.UNIT_KM)).equals("[25, 1, 15, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(0.3f, Cluster.UNIT_MI)).equals("[0, 2, 3, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(450f, Cluster.UNIT_FT)).equals("[450, 3, 0, 0]"));
+        check("lanesSpan: 72 km/h 500, 18 km/h 200, 200 km/h 1000, none 500",
+                AaTurns.lanesSpan(72f) == 500 && AaTurns.lanesSpan(18f) == 200 && AaTurns.lanesSpan(200f) == 1000
+                        && AaTurns.lanesSpan(Float.NaN) == 500);
         Car.unit = Car.DISTANCE_MILES;
     }
 
