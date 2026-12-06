@@ -102,6 +102,19 @@ final class AaTurns {
      * car is in it (with no side and no angle). -1: none.
      */
     int roundaboutType = -1, roundaboutDir;
+    /**
+     * Android Auto's exact maneuver type for the step whose turn comes next (from the
+     * navigation message's dump, which comes just before the turn; -1: none, as with a
+     * recipe that sends no dump). The library folds clockwise roundabouts (left-hand
+     * traffic: types 32, 33, 43, 44) into the same event as counterclockwise ones.
+     */
+    int stepType = -1;
+    /**
+     * This connection has guided through a clockwise roundabout: the roundabouts in the turns
+     * ahead (which come with no exact type) are drawn clockwise too. Traffic keeps to one side
+     * for a whole country.
+     */
+    boolean clockwiseSeen;
     /** a reroute is going on; "Recalculating..." is up (standard turns only) */
     boolean rerouting, rerouteShown;
     /**
@@ -171,6 +184,8 @@ final class AaTurns {
             if (str != null && str.startsWith("S ")) {   // a new step message: its lanes, if any, come with it
                 lanesNow = null;
                 lanesLast = false;
+                stepType = AaDump.maneuverType(AaDump.step(AaDump.message(str, 'S')));
+                if (AaDump.clockwise(stepType)) clockwiseSeen = true;
             }
             return;
         }
@@ -796,11 +811,31 @@ final class AaTurns {
             }
             return;
         }
-        int[] r = roundabout(a);
+        int[] r = roundaboutIcon(a, AaDump.clockwise(stepType));
         displayType = r[0];
         direction = r[1];
         roundaboutType = r[0] == 65 ? -1 : r[0];
         roundaboutDir = r[1];
+    }
+
+    /**
+     * {icon, direction} for a roundabout exit at Android Auto's angle a, in the car's clockwise
+     * set (192-203) for a clockwise roundabout (left-hand traffic). Android Auto counts the
+     * angle the way the traffic goes round, so a clockwise roundabout's angle is mirrored
+     * (360 - a) onto the table first: its exit at 90 is the first exit, on the left. The car's
+     * own navigation on a Creta Electric (India) drew 0xc0 0, 0xc1 45, 0xc3 90, 0xc4 135,
+     * 0xc6 180, 0xc9 270 and 0xcb 315 for the same exits, which this reproduces.
+     */
+    static int[] roundaboutIcon(int a, boolean clockwise) {
+        if (!clockwise) return roundabout(a);
+        int[] r = roundabout(a > 0 ? 360 - a : a);
+        r[0] = clockwiseTwin(r[0]);
+        return r;
+    }
+
+    /** a counterclockwise roundabout icon (96-107) as its clockwise twin (192-203); anything else as it is */
+    static int clockwiseTwin(int icon) {
+        return icon >= 96 && icon <= 107 ? icon + 96 : icon;
     }
 
     /** The car's clockwise (left-hand traffic) roundabout icons, 192-203: the counterclockwise 96-107 + 96. */
@@ -834,7 +869,7 @@ final class AaTurns {
         if (type < 64) return;
         int next = 0;
         if (aheadOk[0]) {
-            next = nextIcon = aheadType(aheadEv[0], aheadSide[0], aheadAng[0]);
+            next = nextIcon = ahead(0);
             hudFresh = true;
         } else if (hudFresh) {
             next = nextIcon;
@@ -951,8 +986,7 @@ final class AaTurns {
     static int aheadType(int ev, int side, int angle) {
         boolean r = side == RIGHT, l = side == LEFT;
         switch (ev) {
-            case ROUNDABOUT_ENTER: case ROUNDABOUT_EXIT: return roundabout(aheadAngle(ev, angle))[0];
-            case ROUNDABOUT_ENTER_AND_EXIT: return roundabout(angle)[0];
+            case ROUNDABOUT_ENTER: case ROUNDABOUT_EXIT: case ROUNDABOUT_ENTER_AND_EXIT: return aheadRoundabout(ev, angle, false)[0];
             case SLIGHT_TURN: return r ? 66 : l ? 71 : 65;
             case TURN: case NAME_CHANGE: return r ? 67 : l ? 70 : 65;
             case SHARP_TURN: return r ? 68 : l ? 69 : 65;
@@ -970,6 +1004,17 @@ final class AaTurns {
         return ev != ROUNDABOUT_ENTER_AND_EXIT && angle <= 0 ? -1 : angle;
     }
 
+    /** {icon, direction} of a roundabout ahead, clockwise once this connection has seen one */
+    static int[] aheadRoundabout(int ev, int angle, boolean clockwise) {
+        return roundaboutIcon(aheadAngle(ev, angle), clockwise);
+    }
+
+    /** turn ahead k's icon (aheadType), its roundabouts clockwise once this connection has seen one */
+    int ahead(int k) {
+        int ev = aheadEv[k];
+        return isRoundabout(ev) ? aheadRoundabout(ev, aheadAng[k], clockwiseSeen)[0] : aheadType(ev, aheadSide[k], aheadAng[k]);
+    }
+
     static boolean isRoundabout(int ev) {
         return ev == ROUNDABOUT_ENTER || ev == ROUNDABOUT_EXIT || ev == ROUNDABOUT_ENTER_AND_EXIT;
     }
@@ -984,8 +1029,8 @@ final class AaTurns {
         for (int k = 0; k < n && i < count; k++) {
             if (!aheadOk[k]) continue;
             Cluster.Turn t = new Cluster.Turn();
-            t.type = aheadType(aheadEv[k], aheadSide[k], aheadAng[k]);
-            t.direction = isRoundabout(aheadEv[k]) ? roundabout(aheadAngle(aheadEv[k], aheadAng[k]))[1] : Math.max(aheadAng[k], 0);
+            t.type = ahead(k);
+            t.direction = isRoundabout(aheadEv[k]) ? aheadRoundabout(aheadEv[k], aheadAng[k], clockwiseSeen)[1] : Math.max(aheadAng[k], 0);
             t.traffic = 0;
             t.no = i + 1;
             t.name = aheadName[k] == null ? "" : aheadName[k];
@@ -1016,7 +1061,7 @@ final class AaTurns {
         // sent, and stays so until sendHudList sends)
         boolean first = aheadOk[0];
         if (first) {
-            nextIcon = aheadType(aheadEv[0], aheadSide[0], aheadAng[0]);
+            nextIcon = ahead(0);
             hudFresh = true;
         }
         for (int k = 0; k < 3; k++) aheadOk[k] = false;
