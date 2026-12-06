@@ -38,6 +38,20 @@ class CarLink implements CarSide {
         }
     }
 
+    private Object nc;
+    private boolean remainFailed;
+
+    @Override
+    public void remainDis(int distance, int unit, int decimal, int junction) {
+        try {
+            if (nc == null) nc = Points.newInstance(null, "framework.navigation_cluster.new", context);
+            Points.call(null, "framework.navigation_cluster.update_remain_dis", nc, distance, unit, decimal, junction);
+        } catch (Throwable t) {
+            if (!remainFailed) mod.error(who + ": the distance beside the lanes", t);
+            remainFailed = true;
+        }
+    }
+
     @Override
     public float speedKmh() {
         long n = SystemClock.elapsedRealtime();

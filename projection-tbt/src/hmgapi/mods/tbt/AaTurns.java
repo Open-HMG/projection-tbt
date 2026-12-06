@@ -231,8 +231,13 @@ final class AaTurns {
             if (str != null && str.startsWith("S ")) {   // a new step message: its lanes, if any, come with it
                 lanesNow = null;
                 lanesLast = false;
-                stepType = AaDump.maneuverType(AaDump.step(AaDump.message(str, 'S')));
+                byte[] step = AaDump.step(AaDump.message(str, 'S'));
+                stepType = AaDump.maneuverType(step);
                 if (AaDump.clockwise(stepType)) clockwiseSeen = true;
+                // the step's lanes with every arrow (LaneFrame), or none: what the lane strip shows for it
+                laneFromDump = step != null;
+                if (step != null) laneWant = LaneFrame.of(AaDump.lanes(step));
+                remain(showLanes(SystemClock.elapsedRealtime()));
             }
             return;
         }
@@ -240,7 +245,11 @@ final class AaTurns {
             lanesNow = str;
             laneTurn = turnId;
             lanesLast = true;
-            sendLanes(str);
+            if (!laneFromDump) {   // no navigation message to read them from: the library's lane frame
+                byte[] f = libraryLanes(str);
+                if (f != null) laneWant = f;
+            }
+            remain(showLanes(SystemClock.elapsedRealtime()));
             return;
         }
         if (ev == EV_DEST_NAME) {
@@ -610,6 +619,8 @@ final class AaTurns {
         if (!nr) nearNow = false;
         cluster.tbtInfo(type, sides, dir, dist, 0, 0, unit, bar, barErr);
         trap(type, bar, barErr, n);
+        sentTurn = dist >= 0f ? turnId : -1;
+        sentUnit = unit;
         sentType = type;
         sentSides = sides;
         sentDir = dir;
@@ -617,6 +628,7 @@ final class AaTurns {
         sentLevel = bar;
         sendHudList();
         sendHudDistance(dist);
+        remain(showLanes(n));
         if (nr) glide();
         else stopGlide();
     }
@@ -732,6 +744,7 @@ final class AaTurns {
                 cluster.tbtInfo(sentType, sentSides, sentDir, shown, 0, 0, unit, level, 0);
                 trap(sentType, level, 0, n);
                 sendHudDistance(shown);
+                remain(showLanes(n));
             }
         }
         gliding = true;
@@ -1183,6 +1196,10 @@ final class AaTurns {
     void hudBlank() {
         laneKey = "";
         lanesNow = null;
+        laneWant = null;
+        laneOpenTurn = -1;
+        lanesOn = false;
+        clearRemain();
         cluster.tbtSubInfo2C(0, 0, 0, 0, 0, 0, 0, 0, 0);
         byte[] lanes = new byte[81];
         lanes[0] = LANES;
@@ -1212,13 +1229,13 @@ final class AaTurns {
 
     // ---- lanes: "nn" lane count, then per lane 8 hex digits (type, then 3 arrow bytes)
 
-    void sendLanes(String s) {
+    /** the library's lane frame for its lane string (one status per lane, its first arrow shown); null if bad */
+    static byte[] libraryLanes(String s) {
         if (s == null) s = "";
-        if (s.equals(laneKey)) return;
         int n = 0;
         if (s.length() >= 2) {
             n = hexByte(s, 0);
-            if (n < 0 || n > 8) return;
+            if (n < 0 || n > 8) return null;
         }
         byte[] f = new byte[81];
         f[0] = LANES;
@@ -1226,16 +1243,133 @@ final class AaTurns {
         for (int k = 0; k < n; k++) {
             int at = k * 8 + 2;
             int b = hexByte(s, at);
-            if (b < 0) return;
+            if (b < 0) return null;
             f[k + 3] = (byte) b;
             for (int j = 0; j < 3; j++) {
                 b = hexByte(s, at + 2 + j * 2);
-                if (b < 0) return;
+                if (b < 0) return null;
                 f[k * 3 + 19 + j] = (byte) b;
             }
         }
+        return f;
+    }
+
+    /**
+     * When the lane strip shows. Maps adds a step's lanes about 30 s ahead of it (195-312 m in
+     * town, 421-1,413 m on highways in the logged drives on a Creta Electric) and keeps them to
+     * the maneuver. The car's own navigation shows its strip only for the last few hundred
+     * meters. Here it is timed like the near view: from LANES_S ahead at the car's speed,
+     * within LANES_MIN_M-LANES_MAX_M (LANES_M with no speed, the 25 s at 72 km/h), metric
+     * distances only once Maps' distance is in meters, so the number beside them is never in
+     * km. Once open it stays open for the maneuver until its distance jumps up past where it
+     * opened by more than NearWindow.REARM_M; lanes Maps adds later show at once. The strip
+     * goes out only while the turn frame carries this maneuver's own distance, and the
+     * distance beside it (remain) always with it: a strip without one leaves an empty box
+     * beside it on the Creta's cluster.
+     */
+    static final float LANES_S = 25f;
+    static final int LANES_MIN_M = 200, LANES_MAX_M = 1000, LANES_M = 500;
+    static final byte[] NO_LANES = LaneFrame.frame(null, null);
+    /** the lane frame the current step wants (null: none known yet); whether it came from the navigation message */
+    byte[] laneWant;
+    boolean laneFromDump;
+    /** the lane window: open for this maneuver (turnId; -1 none), up to this distance */
+    int laneOpenTurn = -1, laneOpenSpan;
+    /** a lane strip is on the cluster now; the distance beside it as last sent (null: none) */
+    boolean lanesOn;
+    int[] remainSent;
+    /** the maneuver (turnId) whose own distance the last frame carried (-1: none), and its unit */
+    int sentTurn = -1, sentUnit;
+
+    static int lanesSpan(float kmh) {
+        if (!(kmh >= 0f && kmh <= NearWindow.SPEED_MAX_KMH)) return LANES_M;
+        return Math.max(LANES_MIN_M, Math.min(LANES_MAX_M, Math.round(kmh / 3.6f * LANES_S)));
+    }
+
+    /** whether this maneuver's lanes may show now (see LANES_S) */
+    boolean laneWindow(long n) {
+        if (!hasTurn || meters < 0) return false;
+        if (laneOpenTurn == turnId) {
+            if (nearNow) return true;
+            int m = laneMeters(n);
+            if (m >= 0 && m <= laneOpenSpan + NearWindow.REARM_M) return true;
+            laneOpenTurn = -1;
+        }
+        int m = laneMeters(n);
+        int span = lanesSpan(speed(n));
+        if (!nearNow && !(m >= 0 && m <= span)) return false;
+        laneOpenTurn = turnId;
+        laneOpenSpan = Math.max(span, m);
+        return true;
+    }
+
+    /** meters to the maneuver for the lane window: metric only once Maps' distance is in meters */
+    int laneMeters(long n) {
+        if (phoneMeters && meters >= 1000) return -1;
+        return nearMeters(n);
+    }
+
+    /** sends the lane frame the window allows when it changed; true if one went out */
+    boolean showLanes(long n) {
+        if (laneWant == null || !navLive) return false;
+        boolean open = laneWindow(n);
+        boolean show = open && laneWant[1] != 0 && sentTurn == turnId && !awaitingDistance && remainOf(sentDistance, sentUnit) != null;
+        byte[] f = show ? laneWant : NO_LANES;
+        String key = java.util.Arrays.toString(f);
+        if (key.equals(laneKey)) return false;
+        boolean blank = laneKey == null || "".equals(laneKey);   // nothing shown yet, or the HUD's blank cleared it
+        laneKey = key;
+        lanesOn = f[1] != 0;
+        if (blank && !lanesOn) return false;
         cluster.laneInfo(f);
-        laneKey = s;
+        return true;
+    }
+
+    // ---- the distance beside the lanes: NavigationCluster.updateRemainDis(distance, unit, decimal, TG)
+
+    /**
+     * The cluster draws it right of the lane strip, only while a strip shows (parked lane test
+     * on a Creta Electric, 29 Nov 2026). Units as the turn frame's; for km and mi the decimal
+     * is the tenths digit (15: none); meters from 1000 aren't drawn (sent as km). 65535 15 15 0
+     * clears it. TG 1 swaps the turn card for a junction picture, so it's always 0. The car's
+     * own navigation sends it with its lanes; here it is the turn frame's own distance.
+     */
+    static final int REMAIN_CLEAR = 0xffff, REMAIN_NO_DECIMAL = 15, REMAIN_MAX = 65533;
+
+    /** updateRemainDis's values for a distance in a cluster unit, or null (none) */
+    static int[] remainOf(float distance, int unit) {
+        if (!(distance >= 0f) || Float.isInfinite(distance)) return null;
+        if (unit == Cluster.UNIT_M) {
+            int m = Math.round(distance);
+            if (m < 1000) return new int[] { m, Cluster.UNIT_M, 0, 0 };
+            return tenths((m + 50) / 100, Cluster.UNIT_KM);
+        }
+        if (unit == Cluster.UNIT_KM || unit == Cluster.UNIT_MI) return tenths(Math.round(distance * 10f), unit);
+        if (unit == Cluster.UNIT_FT || unit == Cluster.UNIT_YD) return new int[] { Math.min(REMAIN_MAX, Math.round(distance)), unit, 0, 0 };
+        return null;
+    }
+
+    private static int[] tenths(int t, int unit) {
+        if (t < 100) return new int[] { t / 10, unit, t % 10, 0 };
+        return new int[] { Math.min(REMAIN_MAX, (t + 5) / 10), unit, REMAIN_NO_DECIMAL, 0 };
+    }
+
+    /** the distance beside the lanes while they show: with a lane frame always (force), else when it changed */
+    void remain(boolean force) {
+        int[] r = lanesOn && sentTurn == turnId ? remainOf(sentDistance, sentUnit) : null;
+        if (r == null) {
+            clearRemain();
+            return;
+        }
+        if (!force && java.util.Arrays.equals(r, remainSent)) return;
+        remainSent = r;
+        if (car != null) car.remainDis(r[0], r[1], r[2], r[3]);
+    }
+
+    void clearRemain() {
+        if (remainSent == null) return;
+        remainSent = null;
+        if (car != null) car.remainDis(REMAIN_CLEAR, REMAIN_NO_DECIMAL, REMAIN_NO_DECIMAL, 0);
     }
 
     static int hexByte(String s, int at) {
