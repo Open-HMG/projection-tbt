@@ -50,7 +50,7 @@ public final class AaTurnsTest {
         expect("guidance active: the turn that came before it goes out, with no distance yet (not 0)",
                 "tbt 67 65535 90.0 -1.0 0 0 0 254 -2", "hud f201430000" + utf16("Main St"));
         t.nextTurn("Main St", RIGHT, TURN, -1, 0);
-        expect("the same right turn again: turn, HUD list not resent", "road [Main St]", "tbt 67 65535 90.0 -1.0 0 0 0 254 -2");
+        expect("the same right turn again: turn; road line and HUD list not resent", "tbt 67 65535 90.0 -1.0 0 0 0 254 -2");
         t.nextTurnDistance(320, 30, 200, MILES_P1);
         expect("0.2 mi: HUD list unchanged, not resent", "tbt 67 65535 90.0 0.2 0 0 2 32 0", "2c 2 2 0 0 0 0 0 0 0");
         t.nextTurnDistance(100, 10, 100, METERS);
@@ -120,9 +120,9 @@ public final class AaTurnsTest {
         ds.nextTurnDistance(10, 1, 32808, FEET);
         ds.nextTurn("Home", 0, DESTINATION, -1, 0);
         ds.nextTurnDistance(10, 1, 32808, FEET);
-        expect("destination on the left 114, ahead 112, with its own text (not the last turn's road)",
-                "road [Home]", "tbt 114 65535 0.0 32.808 0 0 3 32 0", "hud f201720000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0",
-                "road [Home]", "tbt 112 65535 0.0 32.808 0 0 3 32 0", "hud f201700000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0");
+        expect("destination on the left 114, ahead 112 (its text, already sent, not again)",
+                "tbt 114 65535 0.0 32.808 0 0 3 32 0", "hud f201720000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0",
+                "tbt 112 65535 0.0 32.808 0 0 3 32 0", "hud f201700000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0");
         AaTurns da = new AaTurns(new android.content.Context(), c, new Handler());
         da.standardTurns = true;
         da.status(1);
@@ -149,7 +149,7 @@ public final class AaTurnsTest {
         expect("standard turns: destination within 20 m: ARRIVED (3)", "tbt 3 0 0.0 49.213 0 0 3 0 0", "2c 3 0 49 0 0 0 0 0 0");
         da.nextTurn("Home", LEFT, DESTINATION, -1, 0);
         expect("standard turns: the same destination again keeps its distance: still ARRIVED",
-                "road [Home]", "tbt 3 0 0.0 49.213 0 0 3 0 0", "2c 3 0 49 0 0 0 0 0 0");
+                "tbt 3 0 0.0 49.213 0 0 3 0 0", "2c 3 0 49 0 0 0 0 0 0");
         da.status(2);
         c.calls.clear();
 
@@ -174,7 +174,7 @@ public final class AaTurnsTest {
                 "road [Old Rd]", "tbt 99 65535 90.0 -1.0 0 0 0 254 -2", "hud f201630000" + utf16("Old Rd"));
         d.nextTurn("Old Rd", LEFT, 12, -1, 0);
         expect("in the roundabout with a side (LEFT, as for a US one): its exit stays on, not 33 (clockwise)",
-                "road [Old Rd]", "tbt 99 65535 90.0 -1.0 0 0 0 254 -2");
+                "tbt 99 65535 90.0 -1.0 0 0 0 254 -2");
         d.nextTurn("Pine St", RIGHT, TURN, -1, 0);
         expect("after the roundabout: the next turn", "road [Pine St]", "tbt 67 65535 90.0 -1.0 0 0 0 254 -2", "hud f201430000" + utf16("Pine St"));
         d.nextTurn("Ring Rd", UNSPECIFIED, 12, -1, 0);
@@ -182,7 +182,7 @@ public final class AaTurnsTest {
                 "road [Ring Rd]", "tbt 65 65535 0.0 -1.0 0 0 0 254 -2", "hud f201410000" + utf16("Ring Rd"));
         d.nextTurn("Ring Rd", UNSPECIFIED, 12, 0, 0);
         expect("roundabout exit with an angle of 0 (Android Auto's none) and no roundabout before it: straight (65), not 102",
-                "road [Ring Rd]", "tbt 65 65535 0.0 -1.0 0 0 0 254 -2");
+                "tbt 65 65535 0.0 -1.0 0 0 0 254 -2");
         check("turns ahead: a roundabout exit with angle 0: straight (65); enter-and-exit with 0 keeps 102",
                 AaTurns.aheadType(12, 0, 0) == 65 && AaTurns.aheadType(11, 0, 0) == 65 && AaTurns.aheadType(13, 0, 0) == 102);
         d.nextTurn("Loop", RIGHT, 13, -1, 0);
@@ -323,6 +323,7 @@ public final class AaTurnsTest {
         check("standard turns off: no Recalculating", oh.delayed == null);
         routeState();
         leftHandTraffic();
+        roadLine();
         hudNextTurn();
         mapSideStreets();
         laneSideStreets();
@@ -378,6 +379,31 @@ public final class AaTurnsTest {
         u.nextTurnDistance(900, 60, 900, METERS);
         check("counterclockwise (35): as before, 99 at 90: " + c.calls, c.calls.toString().contains("tbt 99 65535 90.0 900.0"));
         Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** the road line: only when it changes (and every 10 s); Maps' roundabout line without "At the roundabout, " */
+    static void roadLine() {
+        c = new Cluster();
+        Handler h = new Handler();
+        AaTurns t = new AaTurns(new android.content.Context(), c, h);
+        t.status(1);
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("roundabout line: \"Take the 2nd exit\": " + c.calls, c.calls.get(0).equals("road [Take the 2nd exit]"));
+        c.calls.clear();
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("the same line again within 10 s: not resent: " + c.calls, !c.calls.toString().contains("road"));
+        h.advance(10000);
+        c.calls.clear();
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("after 10 s: sent again: " + c.calls, c.calls.toString().contains("road [Take the 2nd exit]"));
+        check("roadText: other text, the prefix alone, another case",
+                "Main St".equals(AaTurns.roadText("Main St")) && "At the roundabout, ".equals(AaTurns.roadText("At the roundabout, "))
+                        && "Exit onto Main St".equals(AaTurns.roadText("at the roundabout, exit onto Main St")) && AaTurns.roadText(null) == null);
+        t.status(2);
+        c.calls.clear();
+        t.status(1);
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("a new route sends it again: " + c.calls, c.calls.toString().contains("road [Take the 2nd exit]"));
     }
 
     /** tbt_map_side_streets: a TURN's side streets from the car's map (MapJunction) */
@@ -619,7 +645,7 @@ public final class AaTurnsTest {
         t.nextTurn("Main St", RIGHT, TURN, -1, 0);
         t.nextTurnDistance(790, 59, 790, METERS);
         expect("the same turn again, and its distance: the HUD list keeps the next turn (not resent without it)",
-                "road [Main St]", "tbt 67 65535 90.0 800.0 0 0 0 32 0", "2c 0 0 800 0 0 0 0 0 0",
+                "tbt 67 65535 90.0 800.0 0 0 0 32 0", "2c 0 0 800 0 0 0 0 0 0",
                 "tbt 67 65535 90.0 790.0 0 0 0 32 0", "2c 0 0 790 0 0 0 0 0 0");
         t.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
         expect("a new turn: its road; its frame waits for its own distance (not the last turn's 790 m)", "road [Oak Ave]");
