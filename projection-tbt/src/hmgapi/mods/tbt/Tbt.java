@@ -121,8 +121,19 @@ public final class Tbt extends ModEntry {
                 if (Car.carPlayGuiding(app.context) || (aaGuidance && Car.androidAutoGuiding(app.context))) p.setResult(null);
             }
         };
-        for (String m : NAVI_TBT) mod.hook(null, "framework.navigation_cluster." + m, skip);
+        MethodHook turn = new MethodHook() {
+            @Override
+            protected void beforeHookedMethod(Param p) {
+                if (Car.carPlayGuiding(app.context) || (aaGuidance && Car.androidAutoGuiding(app.context))) {
+                    p.setResult(null);
+                    return;
+                }
+                if (NaviArrival.hold(p.args)) mod.log("navigation: its compass held back for the phone's arrival screen");
+            }
+        };
+        for (String m : NAVI_TBT) mod.hook(null, "framework.navigation_cluster." + m, "update_tbt_info".equals(m) ? turn : skip);
         TrapBar.install(mod, app.context);
+        NaviArrival.install(mod, app.context);
         mod.log("navigation: turn-by-turn yields to " + (aaGuidance ? "Android Auto and CarPlay" : "CarPlay")
                 + " in " + app.processName);
     }

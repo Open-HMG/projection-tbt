@@ -443,6 +443,7 @@ final class AaTurns {
                 estPoint = p > 4 ? 0 : p;
             }
             tripMeters = meters;
+            tripAt = SystemClock.elapsedRealtime();
             tripSeconds = seconds;
             tripUnit = unitFlags & 0xff;
             tripGen++;
@@ -495,11 +496,14 @@ final class AaTurns {
             // the turn and trip can come before the status: they go out now, not at Android
             // Auto's next resend (ch0iiih's 0.1.56)
             if (starting) {
+                cancelEnd();
                 if (hasTurn) sendTurn();
                 sendRemain();
             }
             return;
         }
+        boolean wasLive = navLive;
+        boolean arrived = wasLive && arrivedAtEnd(event == DESTINATION, tripMeters, SystemClock.elapsedRealtime() - tripAt);
         rerouting = false;
         rerouteShown = false;
         handler.removeCallbacks(rerouteShow);
@@ -510,7 +514,7 @@ final class AaTurns {
         tripSeconds = -1;
         estPoint = 0;
         roundaboutType = -1;
-        release();
+        release(wasLive && standardTurns && !ending, arrived);
         // the route is over: its turn mustn't come back with the next route's first distance
         // (or as its DEPART), and the turns ahead go with it
         stop();
@@ -588,13 +592,20 @@ final class AaTurns {
             junctions.close();
             junctions = null;
         }
-        if (navLive) status(2);
+        cancelEnd();
+        ending = true;   // the phone is gone: the blank, no arrival screen or compass from here
+        try {
+            if (navLive) status(2);
+        } finally {
+            ending = false;
+        }
     }
 
     // ---- the next turn
 
     void sendTurn() {
         if (!navLive || rerouteShown) return;   // "Recalculating..." stays until the new route's turn
+        cancelEnd();
         if (awaitingDistance) return;   // a new maneuver: its own distance comes in a moment
         if (distanceless) return;   // a step without a distance: what's shown stays
         if (!hasTurn) return;   // a distance before this route's first turn: nothing to put it on
@@ -1245,14 +1256,123 @@ final class AaTurns {
         cluster.turnListNew(new byte[] { HUD_LIST });
     }
 
-    /** Clears the turn, the remaining trip, the destination and the HUD. */
-    void release() {
+    /**
+     * Clears the turn, the remaining trip, the destination and the HUD. With standard turns, at
+     * the end of guidance the turn display gets the car's own end instead of the blank: the
+     * arrival screen when Maps ended it at the destination, then the compass (endScreen).
+     */
+    void release(boolean carEnd, boolean arrived) {
         destName = "";
         sendDestName();
         destName = null;
-        cluster.tbtInfo(0, 0, 0f, 0f, -1, 0, 0, 0, -1);
-        cluster.tbtSubInfo(0f, -1, 0, 0, 0, 0, 0, 0f, -1, 0);
+        if (!carEnd || !endScreen(arrived)) {
+            cluster.tbtInfo(0, 0, 0f, 0f, -1, 0, 0, 0, -1);
+            cluster.tbtSubInfo(0f, -1, 0, 0, 0, 0, 0, 0f, -1, 0);
+        }
         hudBlank();
+    }
+
+    // ---- the end of guidance: the arrival screen and the compass
+
+    /**
+     * Maps ends guidance itself 20-60 m before the destination (10 of 10 logged arrivals on a
+     * Creta Electric), so ARRIVED (within 20 m) never came. Guidance ending within
+     * ROUTE_END_ARRIVED_M of the destination, on the way to it (its last maneuver), with Maps'
+     * distance to it at most ROUTE_END_FRESH_MS old, shows the car's own arrival screen for
+     * ARRIVED_HOLD_MS, sent again each second. Meanwhile the car navigation, no longer held
+     * back, would put its compass over it (3 of 5 arrivals): it is told to send the arrival
+     * frame in its place (NaviArrival).
+     */
+    static final int ROUTE_END_ARRIVED_M = 100, TYPE_ARRIVED = 3, TYPE_COMPASS = 8;
+    static final long ROUTE_END_FRESH_MS = 10000, ARRIVED_HOLD_MS = 8000, ARRIVED_PERIOD_MS = 1000, ARRIVED_HOLD_MARGIN_MS = 1000;
+    /**
+     * The car's navigation resumes its compass when a phone's route ends but sends a frame only
+     * when the heading moves, so the cluster kept the blank. The compass goes out in its form
+     * (type 8, the heading mirrored onto its 22.5 degree steps, as the car's navigation sends
+     * it) COMPASS_FRAMES times a second apart, then the navigation has it. Only with the car's
+     * heading at most HEADING_FRESH_MS old; without one, the blank as before.
+     */
+    static final int COMPASS_FRAMES = 3;
+    static final long COMPASS_PERIOD_MS = 1000;
+    static final float COMPASS_STEP = 22.5f;
+    long tripAt;
+    /** goes up to stop an arrival screen or compass sequence (a new route) */
+    int endId;
+    boolean holding, ending;
+
+    static boolean arrivedAtEnd(boolean toDest, int destMeters, long sinceMs) {
+        return toDest && destMeters >= 0 && destMeters <= ROUTE_END_ARRIVED_M && sinceMs <= ROUTE_END_FRESH_MS;
+    }
+
+    /** the compass direction for a heading (degrees clockwise from north): mirrored, on 22.5 degree steps */
+    static float compassDeg(int heading) {
+        return Math.round((360f - heading) / COMPASS_STEP) * COMPASS_STEP % 360f;
+    }
+
+    /** starts the end of guidance on the turn display; false: nothing to show (the blank goes out) */
+    boolean endScreen(boolean arrived) {
+        cancelEnd();
+        final int id = endId;
+        if (arrived) {
+            Log.i("HMG-API", "[projection-tbt] AA: guidance ended at the destination: the arrival screen for "
+                    + ARRIVED_HOLD_MS / 1000 + " s, the car navigation's compass held back");
+            handler.post(new Runnable() {
+                long shown;
+
+                @Override
+                public void run() {
+                    if (id != endId) return;
+                    if (shown >= ARRIVED_HOLD_MS) {
+                        endHold();
+                        if (!compass(id)) {
+                            cluster.tbtInfo(0, 0, 0f, 0f, -1, 0, 0, 0, -1);
+                            cluster.tbtSubInfo(0f, -1, 0, 0, 0, 0, 0, 0f, -1, 0);
+                        }
+                        return;
+                    }
+                    cluster.tbtInfo(TYPE_ARRIVED, 0xffff, 0f, 0f, -3, 0, 15, 0, -1);
+                    holding = true;
+                    if (car != null) car.arrivalHold(ARRIVED_HOLD_MS - shown + ARRIVED_HOLD_MARGIN_MS);
+                    shown += ARRIVED_PERIOD_MS;
+                    handler.postDelayed(this, ARRIVED_PERIOD_MS);
+                }
+            });
+            return true;
+        }
+        return compass(id);
+    }
+
+    /** the compass frames, if the car's heading is known; false if not */
+    boolean compass(final int id) {
+        if (car == null || car.heading() < 0) return false;
+        handler.post(new Runnable() {
+            int sent;
+
+            @Override
+            public void run() {
+                if (id != endId || sent >= COMPASS_FRAMES) return;
+                int h = car.heading();
+                if (h < 0) return;
+                float deg = compassDeg(h);
+                cluster.tbtInfo(TYPE_COMPASS, 0, deg, 0f, 0, 0, 0, 0, -1);
+                if (sent == 0) cluster.tbtSubInfo(0f, -3, 15, -1, -1, -1, -1, deg, 0, -1);
+                sent++;
+                handler.postDelayed(this, COMPASS_PERIOD_MS);
+            }
+        });
+        return true;
+    }
+
+    /** a new route, or the connection's end: no arrival screen or compass from the last one */
+    void cancelEnd() {
+        endId++;
+        endHold();
+    }
+
+    void endHold() {
+        if (!holding) return;
+        holding = false;
+        if (car != null) car.arrivalHold(0);
     }
 
     void sendDestName() {

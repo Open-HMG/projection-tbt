@@ -331,6 +331,7 @@ public final class AaTurnsTest {
         lanes();
         noDistance();
         awayFromTurn();
+        endOfGuidance();
         hudNextTurn();
         mapSideStreets();
         laneSideStreets();
@@ -389,6 +390,7 @@ public final class AaTurnsTest {
     }
 
     static float kmh = Float.NaN;
+    static int heading = -1;
     static final java.util.List<Integer> bars = new java.util.ArrayList<Integer>();
 
     static CarSide side() {
@@ -406,6 +408,16 @@ public final class AaTurnsTest {
             @Override
             public void remainDis(int distance, int unit, int decimal, int junction) {
                 c.calls.add("remain " + distance + " " + unit + " " + decimal + " " + junction);
+            }
+
+            @Override
+            public int heading() {
+                return heading;
+            }
+
+            @Override
+            public void arrivalHold(long ms) {
+                c.calls.add("hold " + ms);
             }
         };
     }
@@ -597,6 +609,87 @@ public final class AaTurnsTest {
         g = calls();
         check("a later 0 m (at the turn): shown, it's real: " + g, g.contains("tbt 13 0 90.0 0.0 0 0 0"));
         t.status(2);
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** the end of guidance with standard turns: the arrival screen when Maps ends it at the destination, then the compass */
+    static void endOfGuidance() {
+        final int METERS = 1, DESTINATION = 19, TRIP = AaTurns.FLAG_TRIP, RIGHT = 2, TURN = 4;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 10f;
+        heading = 250;
+        AaTurns t = own(h, true);
+        t.nextTurn("Destination", RIGHT, DESTINATION, -1, 0);
+        t.nextTurnDistance(40, 5, 40, METERS);
+        t.nextTurnDistance(40, 5, 40, METERS | TRIP);
+        calls();
+        t.status(2);
+        h.advance(0);
+        String g = calls();
+        check("ended 40 m from the destination: the arrival screen, the car navigation's compass held 9 s: " + g,
+                g.contains("tbt 3 65535 0.0 0.0 -3 0 15 0 -1") && g.contains("hold 9000") && !g.contains("tbt 0 0 0.0 0.0 -1"));
+        h.advance(3000);
+        g = calls();
+        check("...sent again each second: " + g, g.split("tbt 3 65535").length - 1 == 3);
+        h.advance(5000);
+        g = calls();
+        check("8 s on: the hold ends, the compass (heading 250: mirrored on 22.5 steps, 112.5) and its sub frame once: " + g,
+                g.contains("hold 0") && g.contains("tbt 8 0 112.5 0.0 0 0 0 0 -1") && g.contains("sub 0.0 -3 15 -1 -1 -1 -1 112.5 0 -1"));
+        h.advance(5000);
+        g = calls();
+        check("the compass 3 times a second apart, then the car navigation has it: " + g, g.split("tbt 8 0").length - 1 == 2);
+        check("compassDeg: 0 -> 0, 90 -> 270, 100 -> 270, 359 -> 0, 180 -> 180",
+                AaTurns.compassDeg(0) == 0f && AaTurns.compassDeg(90) == 270f && AaTurns.compassDeg(100) == 270f
+                        && AaTurns.compassDeg(359) == 0f && AaTurns.compassDeg(180) == 180f);
+        // ended away from the destination (or long after Maps' last distance): the compass at once
+        t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(400, 30, 400, METERS);
+        t.nextTurnDistance(3000, 300, 3000, METERS | TRIP);
+        calls();
+        t.status(2);
+        h.advance(0);
+        g = calls();
+        check("route cancelled 3 km out: no arrival screen, the compass: " + g, !g.contains("tbt 3 ") && g.contains("tbt 8 0 112.5"));
+        t.status(1);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(900, 60, 900, METERS);
+        h.advance(3000);
+        g = calls();
+        check("a new route: the compass stops: " + g, !g.contains("tbt 8 "));
+        // no heading: the blank, as before
+        heading = -1;
+        t.status(2);
+        h.advance(3000);
+        g = calls();
+        check("no heading from the car: the blank: " + g, g.contains("tbt 0 0 0.0 0.0 -1 0 0 0 -1") && !g.contains("tbt 8 "));
+        // the connection ends: the blank, nothing after
+        heading = 250;
+        t.status(1);
+        t.nextTurn("Destination", RIGHT, DESTINATION, -1, 0);
+        t.nextTurnDistance(30, 3, 30, METERS);
+        t.nextTurnDistance(30, 3, 30, METERS | TRIP);
+        calls();
+        t.end();
+        h.advance(10000);
+        g = calls();
+        check("connection end: the blank, no arrival screen or compass: " + g, g.contains("tbt 0 0 0.0 0.0 -1") && !g.contains("tbt 3 ") && !g.contains("tbt 8 "));
+        // without standard turns (the icons): as before
+        c = new Cluster();
+        AaTurns i = new AaTurns(new android.content.Context(), c, h);
+        i.car = side();
+        i.status(1);
+        i.nextTurn("Destination", RIGHT, DESTINATION, -1, 0);
+        i.nextTurnDistance(30, 3, 30, METERS);
+        i.nextTurnDistance(30, 3, 30, METERS | TRIP);
+        calls();
+        i.status(2);
+        h.advance(10000);
+        g = calls();
+        check("standard turns off: the blank only: " + g, !g.contains("tbt 3 ") && !g.contains("tbt 8 "));
+        heading = -1;
         Car.unit = Car.DISTANCE_MILES;
     }
 

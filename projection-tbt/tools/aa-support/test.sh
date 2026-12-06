@@ -18,5 +18,6 @@ javac --release 8 -Xlint:-options -nowarn -cp "$ANDROID_JAR" -d "$CP" \
     ../../src/hmgapi/mods/tbt/CarLink.java \
     ../../src/hmgapi/mods/tbt/CarSide.java \
     ../../src/hmgapi/mods/tbt/TrapBar.java \
+    ../../src/hmgapi/mods/tbt/NaviArrival.java \
     ../../src/hmgapi/mods/tbt/Tbt.java
 java -cp "$CP:$ANDROID_JAR" hmgapi.mods.tbt.AaSupportTest "$@"
