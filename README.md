@@ -59,7 +59,7 @@ Android Auto's turns also need one of these library builds (`libautoreceiver_inf
 
 | md5 starts | Cars it was built from |
 |---|---|
-| `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206 |
+| `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206, Creta Electric India 260902 |
 | `a0bea1c4` | Ioniq 5 Canada 260206 |
 | `dbfe7bd2` | Ioniq 6 Canada 260206 and US 260903 |
 

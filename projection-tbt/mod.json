@@ -325,6 +325,13 @@
       ],
       "region": "CAN",
       "firmware": "260206"
+    },
+    {
+      "model": [
+        "SU2IEV"
+      ],
+      "region": "IND",
+      "firmware": "260902"
     }
   ],
   "logs": {
