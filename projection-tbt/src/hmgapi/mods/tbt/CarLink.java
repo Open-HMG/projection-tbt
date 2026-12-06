@@ -1,0 +1,59 @@
+package hmgapi.mods.tbt;
+
+import android.content.Context;
+import android.os.SystemClock;
+
+import hmgapi.hook.ModContext;
+import hmgapi.hook.Points;
+
+/**
+ * The car's side for AaTurns and CpTurns in the app they run in: the car's speed from its
+ * telematics CAN service, through HMG-API's hook map (framework.hscan_*), as HMG-API's own
+ * vehicle readings do.
+ */
+class CarLink implements CarSide {
+    static final String HCAN_JAR = "/system/framework/com.hkmc.ext.hcan.jar";
+    static final long RETRY_MS = 30000;
+
+    final ModContext mod;
+    final Context context;
+    final String who;
+    private Object service;
+    private ClassLoader hcan;
+    private long retryAt;
+    private boolean told;
+
+    CarLink(ModContext mod, Context context, String who) {
+        this.mod = mod;
+        this.context = context;
+        this.who = who;
+    }
+
+    @Override
+    public float speedKmh() {
+        long n = SystemClock.elapsedRealtime();
+        try {
+            if (service == null) {
+                if (n < retryAt) return Float.NaN;
+                if (hcan == null) hcan = new dalvik.system.PathClassLoader(HCAN_JAR, CarLink.class.getClassLoader());
+                String name = (String) Points.get(hcan, "framework.hscan_adapter.service_name", null);
+                Object b = Points.call(null, "framework.service_manager.get_service", null, name);
+                if (b != null) service = Points.call(hcan, "framework.hscan_service_stub.as_interface", null, b);
+                if (service == null) {
+                    retryAt = n + RETRY_MS;
+                    if (!told) mod.log(who + ": no car speed yet; near views at the fixed 300 m (roundabouts 400 m)");
+                    told = true;
+                    return Float.NaN;
+                }
+            }
+            Object v = Points.call(service.getClass().getClassLoader(), "framework.hscan_service.car_speed", service, (byte) 0);
+            return v instanceof Number ? ((Number) v).floatValue() : Float.NaN;
+        } catch (Throwable t) {
+            service = null;
+            retryAt = n + RETRY_MS;
+            if (!told) mod.error(who + ": car speed", t);
+            told = true;
+            return Float.NaN;
+        }
+    }
+}

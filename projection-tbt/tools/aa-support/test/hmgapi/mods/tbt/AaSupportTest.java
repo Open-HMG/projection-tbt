@@ -209,5 +209,20 @@ public final class AaSupportTest {
             Files.deleteIfExists(directory.toPath());
         }
         System.out.println("ok    AA native support: " + checks + " checks (no car access)");
+        arHud();
+    }
+
+    /** ArHud: the settings app's rule for the AR view value; anything not known counts as an AR HUD */
+    static void arHud() {
+        int before = checks;
+        for (int v : new int[] { 1, 2, 3, 4, 5, 6, 0x11, 0x12, 0x13, 0x14, 0x15 }) {
+            check(ArHud.fromView(v) == Boolean.TRUE, "AR view " + v + ": an AR HUD");
+        }
+        check(ArHud.fromView(0) == Boolean.FALSE && ArHud.fromView(0x1f) == Boolean.FALSE, "AR view 0 and 0x1f: none");
+        check(ArHud.fromView(-1) == null && ArHud.fromView(7) == null && ArHud.fromView(255) == null, "other values: not known");
+        StringBuilder why = new StringBuilder();
+        check(ArHud.present(null, why), "not readable: treated as an AR HUD");
+        check(why.toString().contains("treated as an AR HUD"), "... and says so: " + why);
+        System.out.println("ok    AR HUD detection: " + (checks - before) + " checks");
     }
 }

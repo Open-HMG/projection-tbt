@@ -324,6 +324,7 @@ public final class AaTurnsTest {
         routeState();
         leftHandTraffic();
         roadLine();
+        noArHud();
         hudNextTurn();
         mapSideStreets();
         laneSideStreets();
@@ -379,6 +380,160 @@ public final class AaTurnsTest {
         u.nextTurnDistance(900, 60, 900, METERS);
         check("counterclockwise (35): as before, 99 at 90: " + c.calls, c.calls.toString().contains("tbt 99 65535 90.0 900.0"));
         Car.unit = Car.DISTANCE_MILES;
+    }
+
+    static float kmh = Float.NaN;
+
+    static AaTurns own(Handler h, boolean withSpeed) {
+        AaTurns t = new AaTurns(new android.content.Context(), c, h);
+        t.standardTurns = true;
+        t.arHud = false;
+        if (withSpeed) {
+            t.car = new CarSide() {
+                @Override
+                public float speedKmh() {
+                    return kmh;
+                }
+            };
+        }
+        t.status(1);
+        return t;
+    }
+
+    static String calls() {
+        String r = c.calls.toString();
+        c.calls.clear();
+        return r;
+    }
+
+    /**
+     * No AR HUD: the near view timed by the car's speed (15 s turns, 20 s roundabouts; 300 / 400 m
+     * with no speed), latched, its bar the car's table stretched over it; the cluster's own near
+     * views for forks, ramps and exits; the distance gliding between Maps' messages. The
+     * numbers are the Creta Electric's (CretaRhdTest in sirishant/HMG-API).
+     */
+    static void noArHud() {
+        final int RIGHT = 2, LEFT = 1, TURN = 4, METERS = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        AaTurns t = own(h, false);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(900, 60, 900, METERS);
+        String g = calls();
+        check("no AR HUD, far: the icon, bar off (-1, as the car's card): " + g, g.contains("tbt 67 65535 90.0 900.0 0 0 0 0 -1"));
+        t.nextTurnDistance(337, 25, 337, METERS);
+        g = calls();
+        check("337 m in Maps' steps (350), no speed: still the card (the fixed 300 m): " + g, g.contains("tbt 67 65535 90.0 350.0 0 0 0 0 -1"));
+        t.nextTurnDistance(303, 22, 303, METERS);
+        g = calls();
+        check("300 m, no speed: TURN 90, bar 80 (the car's table at 300 m): " + g, g.contains("tbt 13 0 90.0 300.0 0 0 0 80 0"));
+        t.nextTurnDistance(150, 10, 150, METERS);
+        g = calls();
+        check("150 m: bar 40: " + g, g.contains("tbt 13 0 90.0 150.0 0 0 0 40 0"));
+
+        kmh = 72f;
+        c = new Cluster();
+        t = own(h, true);
+        t.nextTurn("Elm St", LEFT, TURN, -1, 0);
+        t.nextTurnDistance(320, 16, 320, METERS);
+        g = calls();
+        check("72 km/h: the view starts at 300 m (15 s): 320 m (Maps' 300) is in, bar full (100): " + g,
+                g.contains("tbt 13 0 270.0 300.0 0 0 0 100 0"));
+        kmh = 18f;
+        h.advance(2000);
+        t.nextTurnDistance(200, 30, 200, METERS);
+        g = calls();
+        check("slowed to 18 km/h at 200 m: stays on (latched), bar stretched over the 300 m it started at (70): " + g,
+                g.contains("tbt 13 0 270.0 200.0 0 0 0 70 0"));
+        kmh = 72f;
+        h.advance(2000);
+        t.nextTurnDistance(420, 21, 420, METERS);
+        g = calls();
+        check("Maps' distance jumps up past 300 + 50 m: let go, the card: " + g, g.contains("tbt 70 65535 270.0 400.0 0 0 0 0 -1"));
+        check("span: 36 km/h turn 150, 100 km/h 417, 250 km/h 600, 10 km/h 150; roundabouts 72 km/h 400, 10 km/h 200; none 300/400",
+                NearWindow.span(false, 36f) == 150 && NearWindow.span(false, 100f) == 417 && NearWindow.span(false, 250f) == 600
+                        && NearWindow.span(false, 10f) == 150 && NearWindow.span(true, 72f) == 400 && NearWindow.span(true, 10f) == 200
+                        && NearWindow.span(false, Float.NaN) == 300 && NearWindow.span(true, Float.NaN) == 400);
+        check("Maps' steps: 287 290, 294 290, 295 300, 312 300, 326 350, 974 950",
+                NearWindow.mapsShown(287) == 290 && NearWindow.mapsShown(294) == 290 && NearWindow.mapsShown(295) == 300
+                        && NearWindow.mapsShown(312) == 300 && NearWindow.mapsShown(326) == 350 && NearWindow.mapsShown(974) == 950);
+
+        // the near views for each maneuver
+        own("fork right: take the right branch (19) at 0", AaTurns.FORK, RIGHT, 173, 0, "19 0");
+        own("fork left: 20 at 0", AaTurns.FORK, LEFT, 174, 0, "20 0");
+        own("on-ramp right: 19 at 0", AaTurns.ON_RAMP, RIGHT, 173, 30, "19 0");
+        own("off-ramp right: EXIT_RIGHT (17) at 0", AaTurns.OFF_RAMP, RIGHT, 81, 30, "17 0");
+        own("off-ramp left: EXIT_LEFT (18) at 0", AaTurns.OFF_RAMP, LEFT, 82, 330, "18 0");
+        own("U-turn right: 31 at 90", AaTurns.U_TURN, RIGHT, 73, 270, "31 90");
+        own("U-turn left: 31 at 270", AaTurns.U_TURN, LEFT, 72, 270, "31 270");
+        own("slight left: TURN 315", AaTurns.SLIGHT_TURN, LEFT, 71, 330, "13 315");
+        own("sharp right: TURN 135", AaTurns.SHARP_TURN, RIGHT, 68, 135, "13 135");
+        own("clockwise roundabout: 33 at the exit's direction", AaTurns.ROUNDABOUT_ENTER_AND_EXIT, RIGHT, 201, 270, "33 270");
+        own("roundabout with no exit (straight): none", AaTurns.ROUNDABOUT_EXIT, 0, 65, 0, "none");
+        own("straight: none (the card)", AaTurns.STRAIGHT, 0, 65, 0, "none");
+        own("fork with no side: none", AaTurns.FORK, 3, 172, 0, "none");
+
+        kmh = 72f;
+        c = new Cluster();
+        t = own(h, true);
+        t.nextTurn("Ring Rd", RIGHT, 13, 100, 0);
+        t.nextTurnDistance(410, 20, 410, METERS);
+        g = calls();
+        check("roundabout at 72 km/h: from 400 m (20 s): roundabout 32 at the exit, bar 100: " + g, g.contains("tbt 32 0 90.0 400.0 0 0 0 100 0"));
+
+        // the glide
+        kmh = 72f;
+        c = new Cluster();
+        h = new Handler();
+        t = own(h, true);
+        t.nextTurn("Pine St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(300, 15, 300, METERS);
+        g = calls();
+        check("glide: near at 300 m: " + g, g.contains("tbt 13 0 90.0 300.0 0 0 0 100 0"));
+        h.advance(250);
+        check("250 ms at 20 m/s: 295 m, Maps' step still 300: no frame: " + c.calls, c.calls.isEmpty());
+        h.advance(250);
+        g = calls();
+        check("500 ms: 290 m: a frame with the HUD's distance: " + g, g.equals("[tbt 13 0 90.0 290.0 0 0 0 100 0, 2c 0 0 290 0 0 0 0 0 0]"));
+        h.advance(500);
+        g = calls();
+        check("1 s: 280: " + g, g.equals("[tbt 13 0 90.0 280.0 0 0 0 100 0, 2c 0 0 280 0 0 0 0 0 0]"));
+        h.advance(1000);
+        g = calls();
+        check("1.5 s after Maps' last distance the glide stops (no frame for 270): " + g, !g.contains("270.0") && h.pending.isEmpty());
+        t.nextTurnDistance(271, 13, 271, METERS);
+        g = calls();
+        check("Maps' next distance: 270 (bar: 270 of 300 m is 360 of the table's 400: 100): " + g, g.contains("tbt 13 0 90.0 270.0 0 0 0 100 0"));
+        t.nextTurnDistance(300, 15, 300, METERS);
+        g = calls();
+        check("a step back up by 30 m: held at 270: " + g, g.contains("tbt 13 0 90.0 270.0 "));
+        kmh = 0f;
+        h.advance(250);
+        check("stopped: no glide: " + c.calls, c.calls.isEmpty());
+        t.status(2);
+        check("route over: nothing pending: " + h.pending, h.pending.isEmpty());
+
+        // the AR HUD keeps standard(): the 457 m window
+        c = new Cluster();
+        AaTurns a = new AaTurns(new android.content.Context(), c, new Handler());
+        a.standardTurns = true;
+        a.status(1);
+        a.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        a.nextTurnDistance(440, 30, 440, METERS);
+        g = calls();
+        check("AR HUD (or not known): 440 m is in its 457 m window, its bar (90), exact meters: " + g, g.contains("tbt 13 0 90.0 440.0 0 0 0 90 0"));
+        a.nextTurn("Fork", RIGHT, AaTurns.FORK, -1, 0);
+        a.nextTurnDistance(300, 20, 300, METERS);
+        g = calls();
+        check("AR HUD: a fork is FORK_2 (25) at 90: " + g, g.contains("tbt 25 0 90.0 300.0 0 0 0 60 0"));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    static void own(String what, int ev, int side, int icon, int dir, String want) {
+        int[] r = AaTurns.ownNear(ev, side, icon, dir);
+        String got = r == null ? "none" : r[0] + " " + r[1];
+        check("no AR HUD near view: " + what + (got.equals(want) ? "" : " (got " + got + ")"), got.equals(want));
     }
 
     /** the road line: only when it changes (and every 10 s); Maps' roundabout line without "At the roundabout, " */
