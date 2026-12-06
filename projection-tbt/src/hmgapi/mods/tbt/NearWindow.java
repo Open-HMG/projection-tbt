@@ -20,6 +20,13 @@ package hmgapi.mods.tbt;
  * would otherwise shrink the window and flip back to the card (74 of 230 logged approaches).
  * It lets go when the distance jumps up past where it started by more than one of Maps' 50 m
  * steps (a missed turn, the same maneuver's next one on a highway), and is decided afresh.
+ * It also lets go when Maps' distance has risen AWAY_M above the lowest it gave since the view
+ * started, at once or slowly (a missed turn crept away from at walking pace, or reversed
+ * from: the bar sat at 20% for 65 s while the distance rose from 30 to 116 m in 3-40 m
+ * steps; Creta Electric, 6 Dec 2026). AWAY_M is two of Maps' 10 m steps, three times the most
+ * it drifted up while the car stood (6 m), and over the slow creeps logged in traffic
+ * (10-16 m over 30 s); a false release costs little, as the view is decided afresh at once
+ * and shows Maps' own distance.
  *
  * The bar is the car's own table (from its frames: 10% up to 60 m ... 100% up to 400 m),
  * stretched over the distance the view started at when that came from the speed, so it runs
@@ -31,6 +38,7 @@ final class NearWindow {
     /** the car's own fixed distances (Creta Electric), with no speed */
     static final int TURN_M = 300, ROUNDABOUT_M = 400;
     static final int REARM_M = 50;
+    static final int AWAY_M = 20;
     static final float SPEED_MAX_KMH = 250f;
     /** the upper bound (m) of each 10% step of the car's bar, which runs over BAR_SPAN_M */
     static final int[] BAR_M = { 60, 100, 130, 170, 200, 240, 270, 300, 350, 400 };
@@ -42,6 +50,8 @@ final class NearWindow {
     boolean bySpeed;
     /** the last call started the view (for the caller's log) */
     boolean started;
+    /** the lowest of Maps' raw distances since the view started (-1: none) */
+    int lowest = -1;
 
     /** where the view starts at this speed (km/h; NaN or out of range: the fixed distances) */
     static int span(boolean roundabout, float kmh) {
@@ -68,6 +78,7 @@ final class NearWindow {
             return false;
         }
         started = !key.equals(this.key);
+        if (started) lowest = -1;
         this.key = key;
         span = s;
         bySpeed = kmh >= 0f && kmh <= SPEED_MAX_KMH;
@@ -76,6 +87,19 @@ final class NearWindow {
 
     void release() {
         key = null;
+        lowest = -1;
+    }
+
+    /**
+     * Call with each of Maps' raw distances (m) before near(): true (and the view let go) when
+     * the view on for key has seen the distance rise AWAY_M above its lowest since it started.
+     */
+    boolean away(Object key, int raw) {
+        if (this.key == null || !this.key.equals(key) || raw < 0) return false;
+        if (lowest < 0 || raw < lowest) lowest = raw;
+        if (raw - lowest < AWAY_M) return false;
+        release();
+        return true;
     }
 
     /** the bar level (10-100) at m meters into the view on now */

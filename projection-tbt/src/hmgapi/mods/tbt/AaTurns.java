@@ -71,6 +71,18 @@ final class AaTurns {
      */
     boolean awaitingDistance;
     static final long DISTANCE_WAIT_MS = 1000;
+    /**
+     * A step with no distance of its own: Maps' depart steps ("Head west") have none (its
+     * message leaves the field out, which the library reads as 0 m: 5,458 of 5,498 depart
+     * messages in a Creta Electric's logs), and a new maneuver's first distance during a
+     * reroute is sometimes the depart's missing one. Sent, they showed a "0 m" straight card (for
+     * 2.5 min parked at a route start) or a "0 m" near view for under a second. Such a distance
+     * is dropped: what's on the cluster stays (the last turn, "Recalculating...", or at a
+     * route's start the turn without a distance) until a real distance comes.
+     */
+    boolean distanceless;
+    /** the next distance is the current maneuver's first */
+    boolean firstDistance;
     final Runnable distanceLate = new Runnable() {
         @Override
         public void run() {
@@ -297,7 +309,9 @@ final class AaTurns {
             turnId++;
             if (carry) laneTurn = turnId;
             // the last maneuver's distance isn't this one's: its frame waits for its own
+            distanceless = false;
             if (!first && hasTurn && distance >= 0f) awaitDistance();
+            firstDistance = true;
         }
         lanesLast = false;
         event = ev;
@@ -436,6 +450,17 @@ final class AaTurns {
             return;
         }
         lanesLast = false;
+        boolean firstOne = firstDistance;
+        firstDistance = false;
+        if (meters == 0 && (event == DEPART || firstOne)) {
+            // no distance of its own (distanceless): what's shown stays
+            if (!distanceless) Log.i("HMG-API", "[projection-tbt] AA turn: a " + (event == DEPART ? "depart step" : "new maneuver")
+                    + " with no distance (0 m): what's on the cluster stays until a real one");
+            distanceless = true;
+            distanceCame();
+            return;
+        }
+        distanceless = false;
         distanceCame();
         phoneMeters = (unitFlags & 0xff) == METERS;
         distanceAt = SystemClock.elapsedRealtime();
@@ -528,6 +553,7 @@ final class AaTurns {
     /** The car's navigation took over (focus native), or the route ended: forget the turn. */
     void stop() {
         distanceCame();
+        distanceless = false;
         trap(0, 0, -1, SystemClock.elapsedRealtime());
         roadSent = null;
         window.release();
@@ -570,6 +596,7 @@ final class AaTurns {
     void sendTurn() {
         if (!navLive || rerouteShown) return;   // "Recalculating..." stays until the new route's turn
         if (awaitingDistance) return;   // a new maneuver: its own distance comes in a moment
+        if (distanceless) return;   // a step without a distance: what's shown stays
         if (!hasTurn) return;   // a distance before this route's first turn: nothing to put it on
         int type = displayType, dir = direction, bar = 32, barErr = 0, sides = 65535;
         float dist = distance;
@@ -681,6 +708,11 @@ final class AaTurns {
         int m = nearMeters(n);
         boolean rb = f != null && (f[0] == TYPE_ROUNDABOUT_LEFT || f[0] == TYPE_ROUNDABOUT_RIGHT);
         float v = speed(n);
+        if (window.away(turnId, meters)) {
+            shownM = -1;
+            Log.i("HMG-API", "[projection-tbt] AA near view: the distance rose " + NearWindow.AWAY_M
+                    + " m above its lowest (" + meters + " m now): decided afresh");
+        }
         nearNow = f != null && window.near(turnId, rb, m, v);
         if (!nearNow) {
             shownM = -1;
