@@ -641,8 +641,8 @@ public final class AaTurnsTest {
         g = calls();
         check("the compass 3 times a second apart, then the car navigation has it: " + g, g.split("tbt 8 0").length - 1 == 2);
         check("compassDeg: 0 -> 0, 90 -> 270, 100 -> 270, 359 -> 0, 180 -> 180",
-                AaTurns.compassDeg(0) == 0f && AaTurns.compassDeg(90) == 270f && AaTurns.compassDeg(100) == 270f
-                        && AaTurns.compassDeg(359) == 0f && AaTurns.compassDeg(180) == 180f);
+                EndScreen.compassDeg(0) == 0f && EndScreen.compassDeg(90) == 270f && EndScreen.compassDeg(100) == 270f
+                        && EndScreen.compassDeg(359) == 0f && EndScreen.compassDeg(180) == 180f);
         // ended away from the destination (or long after Maps' last distance): the compass at once
         t = own(h, true);
         t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);

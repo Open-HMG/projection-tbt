@@ -396,35 +396,15 @@ final class AaTurns {
 
     // ---- the road line
 
-    static final String ROUNDABOUT_PREFIX = "At the roundabout, ";
-    /** the road line as last sent, and when (a slow refresh covers a cluster that missed one) */
-    String roadSent;
-    long roadAt;
-    static final long ROAD_REFRESH_MS = 10000;
+    final RoadLine roadLine = new RoadLine();
 
-    /**
-     * The road line, as the car's own navigation sends it: only when it changes (and again
-     * every ROAD_REFRESH_MS), not with every resend of the maneuver (about every 1.3 s).
-     */
+    /** the road line, only when it changes (RoadLine) */
     void sendRoad(String r) {
-        r = roadText(r);
-        long n = SystemClock.elapsedRealtime();
-        if (r != null && r.equals(roadSent) && n - roadAt < ROAD_REFRESH_MS) return;
-        roadSent = r;
-        roadAt = n;
-        cluster.crossroadName(r);
+        if (roadLine.due(r, SystemClock.elapsedRealtime())) cluster.crossroadName(roadLine.line());
     }
 
-    /**
-     * Maps' roundabout line "At the roundabout, take the 2nd exit" is cut off by the cluster
-     * before the exit (a Creta Electric's): "Take the 2nd exit" fits, and the icon shows the
-     * roundabout. Any other text as it is.
-     */
     static String roadText(String road) {
-        if (road == null || road.length() <= ROUNDABOUT_PREFIX.length()
-                || !road.regionMatches(true, 0, ROUNDABOUT_PREFIX, 0, ROUNDABOUT_PREFIX.length())) return road;
-        String rest = road.substring(ROUNDABOUT_PREFIX.length()).trim();
-        return rest.isEmpty() ? road : Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
+        return RoadLine.text(road);
     }
 
     void nextTurnDistance(int meters, int seconds, int e3, int unitFlags) {
@@ -503,7 +483,7 @@ final class AaTurns {
             return;
         }
         boolean wasLive = navLive;
-        boolean arrived = wasLive && arrivedAtEnd(event == DESTINATION, tripMeters, SystemClock.elapsedRealtime() - tripAt);
+        boolean arrived = wasLive && EndScreen.arrivedAtEnd(event == DESTINATION, tripMeters, SystemClock.elapsedRealtime() - tripAt);
         rerouting = false;
         rerouteShown = false;
         handler.removeCallbacks(rerouteShow);
@@ -559,7 +539,7 @@ final class AaTurns {
         distanceCame();
         distanceless = false;
         trap(0, 0, -1, SystemClock.elapsedRealtime());
-        roadSent = null;
+        roadLine.forget();
         window.release();
         nearNow = false;
         shownM = -1;
@@ -674,18 +654,12 @@ final class AaTurns {
     /**
      * The bar the cluster draws is the trap frame's (TrapBar, in the car navigation), not the
      * turn frame's: the level of the car's own types near a maneuver goes there, 0 otherwise,
-     * when it changes and every TRAP_RESEND_MS while it's on.
+     * when it changes and every TrapLevel.RESEND_MS while it's on.
      */
-    int trapLevel;
-    long trapAt;
-    static final long TRAP_RESEND_MS = 2000;
+    final TrapLevel trapLevel = new TrapLevel();
 
     void trap(int type, int bar, int barErr, long n) {
-        int level = type < 64 && barErr == 0 && bar > 0 && bar <= 100 ? bar : 0;
-        if (level == trapLevel && (level == 0 || n - trapAt < TRAP_RESEND_MS)) return;
-        trapLevel = level;
-        trapAt = n;
-        if (car != null) car.bar(level);
+        trapLevel.sent(car, type, bar, barErr, n);
     }
 
     /** the bar's off form (the car's: no bar outside its near views) */
@@ -1240,7 +1214,7 @@ final class AaTurns {
         laneKey = "";
         lanesNow = null;
         laneWant = null;
-        laneOpenTurn = -1;
+        lanesWindow.release();
         lanesOn = false;
         clearRemain();
         cluster.tbtSubInfo2C(0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -1272,107 +1246,21 @@ final class AaTurns {
         hudBlank();
     }
 
-    // ---- the end of guidance: the arrival screen and the compass
+    // ---- the end of guidance: the arrival screen and the compass (EndScreen)
 
-    /**
-     * Maps ends guidance itself 20-60 m before the destination (10 of 10 logged arrivals on a
-     * Creta Electric), so ARRIVED (within 20 m) never came. Guidance ending within
-     * ROUTE_END_ARRIVED_M of the destination, on the way to it (its last maneuver), with Maps'
-     * distance to it at most ROUTE_END_FRESH_MS old, shows the car's own arrival screen for
-     * ARRIVED_HOLD_MS, sent again each second. Meanwhile the car navigation, no longer held
-     * back, would put its compass over it (3 of 5 arrivals): it is told to send the arrival
-     * frame in its place (NaviArrival).
-     */
-    static final int ROUTE_END_ARRIVED_M = 100, TYPE_ARRIVED = 3, TYPE_COMPASS = 8;
-    static final long ROUTE_END_FRESH_MS = 10000, ARRIVED_HOLD_MS = 8000, ARRIVED_PERIOD_MS = 1000, ARRIVED_HOLD_MARGIN_MS = 1000;
-    /**
-     * The car's navigation resumes its compass when a phone's route ends but sends a frame only
-     * when the heading moves, so the cluster kept the blank. The compass goes out in its form
-     * (type 8, the heading mirrored onto its 22.5 degree steps, as the car's navigation sends
-     * it) COMPASS_FRAMES times a second apart, then the navigation has it. Only with the car's
-     * heading at most HEADING_FRESH_MS old; without one, the blank as before.
-     */
-    static final int COMPASS_FRAMES = 3;
-    static final long COMPASS_PERIOD_MS = 1000;
-    static final float COMPASS_STEP = 22.5f;
+    EndScreen end;
     long tripAt;
-    /** goes up to stop an arrival screen or compass sequence (a new route) */
-    int endId;
-    boolean holding, ending;
-
-    static boolean arrivedAtEnd(boolean toDest, int destMeters, long sinceMs) {
-        return toDest && destMeters >= 0 && destMeters <= ROUTE_END_ARRIVED_M && sinceMs <= ROUTE_END_FRESH_MS;
-    }
-
-    /** the compass direction for a heading (degrees clockwise from north): mirrored, on 22.5 degree steps */
-    static float compassDeg(int heading) {
-        return Math.round((360f - heading) / COMPASS_STEP) * COMPASS_STEP % 360f;
-    }
+    boolean ending;
 
     /** starts the end of guidance on the turn display; false: nothing to show (the blank goes out) */
     boolean endScreen(boolean arrived) {
-        cancelEnd();
-        final int id = endId;
-        if (arrived) {
-            Log.i("HMG-API", "[projection-tbt] AA: guidance ended at the destination: the arrival screen for "
-                    + ARRIVED_HOLD_MS / 1000 + " s, the car navigation's compass held back");
-            handler.post(new Runnable() {
-                long shown;
-
-                @Override
-                public void run() {
-                    if (id != endId) return;
-                    if (shown >= ARRIVED_HOLD_MS) {
-                        endHold();
-                        if (!compass(id)) {
-                            cluster.tbtInfo(0, 0, 0f, 0f, -1, 0, 0, 0, -1);
-                            cluster.tbtSubInfo(0f, -1, 0, 0, 0, 0, 0, 0f, -1, 0);
-                        }
-                        return;
-                    }
-                    cluster.tbtInfo(TYPE_ARRIVED, 0xffff, 0f, 0f, -3, 0, 15, 0, -1);
-                    holding = true;
-                    if (car != null) car.arrivalHold(ARRIVED_HOLD_MS - shown + ARRIVED_HOLD_MARGIN_MS);
-                    shown += ARRIVED_PERIOD_MS;
-                    handler.postDelayed(this, ARRIVED_PERIOD_MS);
-                }
-            });
-            return true;
-        }
-        return compass(id);
-    }
-
-    /** the compass frames, if the car's heading is known; false if not */
-    boolean compass(final int id) {
-        if (car == null || car.heading() < 0) return false;
-        handler.post(new Runnable() {
-            int sent;
-
-            @Override
-            public void run() {
-                if (id != endId || sent >= COMPASS_FRAMES) return;
-                int h = car.heading();
-                if (h < 0) return;
-                float deg = compassDeg(h);
-                cluster.tbtInfo(TYPE_COMPASS, 0, deg, 0f, 0, 0, 0, 0, -1);
-                if (sent == 0) cluster.tbtSubInfo(0f, -3, 15, -1, -1, -1, -1, deg, 0, -1);
-                sent++;
-                handler.postDelayed(this, COMPASS_PERIOD_MS);
-            }
-        });
-        return true;
+        if (end == null) end = new EndScreen(cluster, handler, "AA");
+        return end.start(arrived, car);
     }
 
     /** a new route, or the connection's end: no arrival screen or compass from the last one */
     void cancelEnd() {
-        endId++;
-        endHold();
-    }
-
-    void endHold() {
-        if (!holding) return;
-        holding = false;
-        if (car != null) car.arrivalHold(0);
+        if (end != null) end.cancel();
     }
 
     void sendDestName() {
@@ -1406,27 +1294,13 @@ final class AaTurns {
         return f;
     }
 
-    /**
-     * When the lane strip shows. Maps adds a step's lanes about 30 s ahead of it (195-312 m in
-     * town, 421-1,413 m on highways in the logged drives on a Creta Electric) and keeps them to
-     * the maneuver. The car's own navigation shows its strip only for the last few hundred
-     * meters. Here it is timed like the near view: from LANES_S ahead at the car's speed,
-     * within LANES_MIN_M-LANES_MAX_M (LANES_M with no speed, the 25 s at 72 km/h), metric
-     * distances only once Maps' distance is in meters, so the number beside them is never in
-     * km. Once open it stays open for the maneuver until its distance jumps up past where it
-     * opened by more than NearWindow.REARM_M; lanes Maps adds later show at once. The strip
-     * goes out only while the turn frame carries this maneuver's own distance, and the
-     * distance beside it (remain) always with it: a strip without one leaves an empty box
-     * beside it on the Creta's cluster.
-     */
-    static final float LANES_S = 25f;
-    static final int LANES_MIN_M = 200, LANES_MAX_M = 1000, LANES_M = 500;
-    static final byte[] NO_LANES = LaneFrame.frame(null, null);
+    /** when the lane strip shows (LaneWindow): metric distances only once Maps' are in meters */
+    static final byte[] NO_LANES = LaneWindow.NO_LANES;
     /** the lane frame the current step wants (null: none known yet); whether it came from the navigation message */
     byte[] laneWant;
     boolean laneFromDump;
-    /** the lane window: open for this maneuver (turnId; -1 none), up to this distance */
-    int laneOpenTurn = -1, laneOpenSpan;
+    /** the lane window (LaneWindow), keyed on turnId */
+    final LaneWindow lanesWindow = new LaneWindow();
     /** a lane strip is on the cluster now; the distance beside it as last sent (null: none) */
     boolean lanesOn;
     int[] remainSent;
@@ -1434,25 +1308,13 @@ final class AaTurns {
     int sentTurn = -1, sentUnit;
 
     static int lanesSpan(float kmh) {
-        if (!(kmh >= 0f && kmh <= NearWindow.SPEED_MAX_KMH)) return LANES_M;
-        return Math.max(LANES_MIN_M, Math.min(LANES_MAX_M, Math.round(kmh / 3.6f * LANES_S)));
+        return LaneWindow.span(kmh);
     }
 
-    /** whether this maneuver's lanes may show now (see LANES_S) */
+    /** whether this maneuver's lanes may show now (LaneWindow) */
     boolean laneWindow(long n) {
         if (!hasTurn || meters < 0) return false;
-        if (laneOpenTurn == turnId) {
-            if (nearNow) return true;
-            int m = laneMeters(n);
-            if (m >= 0 && m <= laneOpenSpan + NearWindow.REARM_M) return true;
-            laneOpenTurn = -1;
-        }
-        int m = laneMeters(n);
-        int span = lanesSpan(speed(n));
-        if (!nearNow && !(m >= 0 && m <= span)) return false;
-        laneOpenTurn = turnId;
-        laneOpenSpan = Math.max(span, m);
-        return true;
+        return lanesWindow.open(turnId, laneMeters(n), speed(n), nearNow);
     }
 
     /** meters to the maneuver for the lane window: metric only once Maps' distance is in meters */
@@ -1477,33 +1339,10 @@ final class AaTurns {
         return true;
     }
 
-    // ---- the distance beside the lanes: NavigationCluster.updateRemainDis(distance, unit, decimal, TG)
+    static final int REMAIN_CLEAR = LaneWindow.REMAIN_CLEAR, REMAIN_NO_DECIMAL = LaneWindow.REMAIN_NO_DECIMAL;
 
-    /**
-     * The cluster draws it right of the lane strip, only while a strip shows (parked lane test
-     * on a Creta Electric, 29 Nov 2026). Units as the turn frame's; for km and mi the decimal
-     * is the tenths digit (15: none); meters from 1000 aren't drawn (sent as km). 65535 15 15 0
-     * clears it. TG 1 swaps the turn card for a junction picture, so it's always 0. The car's
-     * own navigation sends it with its lanes; here it is the turn frame's own distance.
-     */
-    static final int REMAIN_CLEAR = 0xffff, REMAIN_NO_DECIMAL = 15, REMAIN_MAX = 65533;
-
-    /** updateRemainDis's values for a distance in a cluster unit, or null (none) */
     static int[] remainOf(float distance, int unit) {
-        if (!(distance >= 0f) || Float.isInfinite(distance)) return null;
-        if (unit == Cluster.UNIT_M) {
-            int m = Math.round(distance);
-            if (m < 1000) return new int[] { m, Cluster.UNIT_M, 0, 0 };
-            return tenths((m + 50) / 100, Cluster.UNIT_KM);
-        }
-        if (unit == Cluster.UNIT_KM || unit == Cluster.UNIT_MI) return tenths(Math.round(distance * 10f), unit);
-        if (unit == Cluster.UNIT_FT || unit == Cluster.UNIT_YD) return new int[] { Math.min(REMAIN_MAX, Math.round(distance)), unit, 0, 0 };
-        return null;
-    }
-
-    private static int[] tenths(int t, int unit) {
-        if (t < 100) return new int[] { t / 10, unit, t % 10, 0 };
-        return new int[] { Math.min(REMAIN_MAX, (t + 5) / 10), unit, REMAIN_NO_DECIMAL, 0 };
+        return LaneWindow.remainOf(distance, unit);
     }
 
     /** the distance beside the lanes while they show: with a lane frame always (force), else when it changed */
