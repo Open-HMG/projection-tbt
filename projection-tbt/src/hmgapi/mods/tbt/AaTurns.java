@@ -788,7 +788,9 @@ final class AaTurns {
                 displayType = roundaboutType;
                 direction = roundaboutDir;
             } else {
-                int[] r = roundabout(a);
+                // an angle of 0 here is Android Auto's "none" (a field left out), not a
+                // turn-around exit (102): straight, as with no angle
+                int[] r = roundabout(a <= 0 ? -1 : a);
                 displayType = r[0];
                 direction = r[1];
             }
@@ -949,7 +951,8 @@ final class AaTurns {
     static int aheadType(int ev, int side, int angle) {
         boolean r = side == RIGHT, l = side == LEFT;
         switch (ev) {
-            case ROUNDABOUT_ENTER: case ROUNDABOUT_EXIT: case ROUNDABOUT_ENTER_AND_EXIT: return roundabout(angle)[0];
+            case ROUNDABOUT_ENTER: case ROUNDABOUT_EXIT: return roundabout(aheadAngle(ev, angle))[0];
+            case ROUNDABOUT_ENTER_AND_EXIT: return roundabout(angle)[0];
             case SLIGHT_TURN: return r ? 66 : l ? 71 : 65;
             case TURN: case NAME_CHANGE: return r ? 67 : l ? 70 : 65;
             case SHARP_TURN: return r ? 68 : l ? 69 : 65;
@@ -960,6 +963,11 @@ final class AaTurns {
             case DESTINATION: return r ? DEST_RIGHT : l ? DEST_LEFT : DEST_AHEAD;
             default: return 65;   // straight, merge, depart, unknown
         }
+    }
+
+    /** a roundabout ahead's angle: 0 is none (straight) except on ROUNDABOUT_ENTER_AND_EXIT, as for the next turn */
+    static int aheadAngle(int ev, int angle) {
+        return ev != ROUNDABOUT_ENTER_AND_EXIT && angle <= 0 ? -1 : angle;
     }
 
     static boolean isRoundabout(int ev) {
@@ -977,7 +985,7 @@ final class AaTurns {
             if (!aheadOk[k]) continue;
             Cluster.Turn t = new Cluster.Turn();
             t.type = aheadType(aheadEv[k], aheadSide[k], aheadAng[k]);
-            t.direction = isRoundabout(aheadEv[k]) ? roundabout(aheadAng[k])[1] : Math.max(aheadAng[k], 0);
+            t.direction = isRoundabout(aheadEv[k]) ? roundabout(aheadAngle(aheadEv[k], aheadAng[k]))[1] : Math.max(aheadAng[k], 0);
             t.traffic = 0;
             t.no = i + 1;
             t.name = aheadName[k] == null ? "" : aheadName[k];
