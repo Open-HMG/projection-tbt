@@ -180,6 +180,11 @@ public final class AaTurnsTest {
         d.nextTurn("Ring Rd", UNSPECIFIED, 12, -1, 0);
         expect("roundabout exit with no roundabout before it: straight (65), not 64",
                 "road [Ring Rd]", "tbt 65 65535 0.0 -1.0 0 0 0 254 -2", "hud f201410000" + utf16("Ring Rd"));
+        d.nextTurn("Ring Rd", UNSPECIFIED, 12, 0, 0);
+        expect("roundabout exit with an angle of 0 (Android Auto's none) and no roundabout before it: straight (65), not 102",
+                "road [Ring Rd]", "tbt 65 65535 0.0 -1.0 0 0 0 254 -2");
+        check("turns ahead: a roundabout exit with angle 0: straight (65); enter-and-exit with 0 keeps 102",
+                AaTurns.aheadType(12, 0, 0) == 65 && AaTurns.aheadType(11, 0, 0) == 65 && AaTurns.aheadType(13, 0, 0) == 102);
         d.nextTurn("Loop", RIGHT, 13, -1, 0);
         expect("roundabout with no angle: straight (65), not 64",
                 "road [Loop]", "tbt 65 65535 0.0 -1.0 0 0 0 254 -2", "hud f201410000" + utf16("Loop"));
