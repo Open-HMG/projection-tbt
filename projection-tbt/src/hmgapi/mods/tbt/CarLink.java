@@ -11,7 +11,7 @@ import hmgapi.hook.Points;
  * telematics CAN service, through HMG-API's hook map (framework.hscan_*), as HMG-API's own
  * vehicle readings do.
  */
-class CarLink implements CarSide {
+public class CarLink implements CarSide {
     static final String HCAN_JAR = "/system/framework/com.hkmc.ext.hcan.jar";
     static final long RETRY_MS = 30000;
 
@@ -30,7 +30,7 @@ class CarLink implements CarSide {
     private volatile int headingDeg = -1;
     private volatile long headingAt;
 
-    CarLink(ModContext mod, Context context, String who) {
+    public CarLink(ModContext mod, Context context, String who) {
         this.mod = mod;
         this.context = context;
         this.who = who;

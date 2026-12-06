@@ -11,7 +11,7 @@ import android.content.Context;
  * Not known (the call fails, or another value): treated as present, so the car keeps the
  * format the AR HUD was tested with. Logged either way.
  */
-final class ArHud {
+public final class ArHud {
     private ArHud() {}
 
     /** AR view values the settings app counts as an AR HUD */
@@ -27,7 +27,7 @@ final class ArHud {
     }
 
     /** true unless the car says it has no AR HUD; why goes to the log once per answer */
-    static synchronized boolean present(Context c, StringBuilder why) {
+    public static synchronized boolean present(Context c, StringBuilder why) {
         if (known != null) return known;
         Boolean b;
         try {

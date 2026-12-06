@@ -42,13 +42,13 @@ package hmgapi.mods.tbt;
  * keeps right of the lanes; 71 draws BUS icons in the lanes, 73 "...", 75 and 79 hi-pass
  * chevrons (numbered with 77). Maps has no such data, so they stay 0.
  */
-final class LaneFrame {
+public final class LaneFrame {
     static final byte LANES = (byte) 0xF1;
     static final int LEN = 81, MAX_LANES = 8, MAX_ARROWS = 3;
     static final int HIDDEN = 0, WHITE = 1, BLUE = 2, GREY = 3;
 
     /** Android Auto's lane shapes */
-    static final int S = 1, SL = 2, SR = 3, L = 4, R = 5, SHL = 6, SHR = 7, UL = 8, UR = 9;
+    public static final int S = 1, SL = 2, SR = 3, L = 4, R = 5, SHL = 6, SHR = 7, UL = 8, UR = 9;
     /** whole arrows, by Android Auto shape (0: none known) */
     private static final int[] WHOLE = {0, 1, 8, 2, 7, 3, 6, 4, 5, 0x22};
     /** three-way pieces around one stem, by Android Auto shape (stock 0x2f-0x37) */
@@ -93,7 +93,7 @@ final class LaneFrame {
      * shapes[k][j], lit[k][j]: lane k's directions as Maps sends them (left lane first).
      * Returns the cluster's 81-byte frame.
      */
-    static byte[] frame(int[][] shapes, boolean[][] lit) {
+    public static byte[] frame(int[][] shapes, boolean[][] lit) {
         byte[] f = new byte[LEN];
         f[0] = LANES;
         int n = shapes == null ? 0 : Math.min(shapes.length, MAX_LANES);
