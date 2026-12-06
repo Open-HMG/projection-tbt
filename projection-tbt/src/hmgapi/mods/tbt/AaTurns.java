@@ -59,6 +59,28 @@ final class AaTurns {
             unitTick();
         }
     };
+    /**
+     * A new maneuver comes before its distance: the library calls back with the turn first and
+     * its distance 10-30 ms later. Sent at once, the new maneuver would go out with the last
+     * one's distance, often its last few meters (a "0 m" card, or with standard turns a moment
+     * of "turn now" for the new turn). So its frame waits for its distance, at most
+     * DISTANCE_WAIT_MS, then goes out with none (logged on a Creta Electric, India: 6 times in
+     * 4 days of driving before this).
+     */
+    boolean awaitingDistance;
+    static final long DISTANCE_WAIT_MS = 1000;
+    final Runnable distanceLate = new Runnable() {
+        @Override
+        public void run() {
+            if (!awaitingDistance) return;
+            awaitingDistance = false;
+            Log.i("HMG-API", "[projection-tbt] AA turn: a new maneuver's distance didn't come within "
+                    + DISTANCE_WAIT_MS + " ms; it goes out without one");
+            distance = -1f;
+            meters = -1;
+            sendTurn();
+        }
+    };
 
     // the next turn
     int event, turnSide, turnAngle, turnNumber, displayType, direction, unit;
@@ -198,10 +220,13 @@ final class AaTurns {
         boolean first = road == null;
         int was = event;
         // rawSide, not turnSide: a U-turn with no side is shown as LEFT, and would count as a new turn at every resend
-        if (ev != event || side != rawSide || (str == null ? road != null : !str.equals(road))) {
+        boolean newManeuver = ev != event || side != rawSide || (str == null ? road != null : !str.equals(road));
+        if (newManeuver) {
             boolean carry = lanesLast && laneTurn == turnId;
             turnId++;
             if (carry) laneTurn = turnId;
+            // the last maneuver's distance isn't this one's: its frame waits for its own
+            if (!first && hasTurn && distance >= 0f) awaitDistance();
         }
         lanesLast = false;
         event = ev;
@@ -306,9 +331,24 @@ final class AaTurns {
             return;
         }
         lanesLast = false;
+        distanceCame();
         setDistance(meters, e3, unitFlags);
         setTurnType(event, turnSide);
         sendTurn();
+    }
+
+    /** a new maneuver's frame waits for its distance (distanceLate) */
+    void awaitDistance() {
+        awaitingDistance = true;
+        handler.removeCallbacks(distanceLate);
+        handler.postDelayed(distanceLate, DISTANCE_WAIT_MS);
+    }
+
+    /** the distance for the current maneuver came, or the route is over: nothing waits any more */
+    void distanceCame() {
+        if (!awaitingDistance) return;
+        awaitingDistance = false;
+        handler.removeCallbacks(distanceLate);
     }
 
     void status(int s) {
@@ -379,6 +419,7 @@ final class AaTurns {
 
     /** The car's navigation took over (focus native), or the route ended: forget the turn. */
     void stop() {
+        distanceCame();
         hasTurn = false;
         event = 0;
         road = null;
@@ -400,6 +441,7 @@ final class AaTurns {
     /** The connection ended: clear what we showed, if a route was on. */
     void end() {
         handler.removeCallbacks(tick);
+        distanceCame();
         if (junctions != null) {
             junctions.close();
             junctions = null;
@@ -411,6 +453,7 @@ final class AaTurns {
 
     void sendTurn() {
         if (!navLive || rerouteShown) return;   // "Recalculating..." stays until the new route's turn
+        if (awaitingDistance) return;   // a new maneuver: its own distance comes in a moment
         if (!hasTurn) return;   // a distance before this route's first turn: nothing to put it on
         int type = displayType, dir = direction, bar = 32, barErr = 0, sides = 65535;
         if (distance < 0f) {
