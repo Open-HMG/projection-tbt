@@ -322,10 +322,62 @@ public final class AaTurnsTest {
         off.status(3);
         check("standard turns off: no Recalculating", oh.delayed == null);
         routeState();
+        leftHandTraffic();
         hudNextTurn();
         mapSideStreets();
         laneSideStreets();
         System.exit(fail);
+    }
+
+    /**
+     * Left-hand traffic: Android Auto's clockwise roundabouts (types 32, 33, 43, 44 in the
+     * navigation message) in the car's clockwise set, the angle mirrored. The icons are the car
+     * navigation's own on a Creta Electric (India) for the same exits.
+     */
+    static void leftHandTraffic() {
+        final int RB_BOTH = 13, RB_EXIT = 12, METERS = 1, RIGHT = 2, UNSPECIFIED = 3;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        AaTurns t = new AaTurns(new android.content.Context(), c, new Handler());
+        t.standardTurns = true;
+        t.status(1);
+        t.nextTurn(Dumps.step(33, "Ring Rd"), 0, 33, 0, 0);
+        t.nextTurn("Ring Rd", RIGHT, RB_BOTH, 90, 0);
+        t.nextTurnDistance(900, 60, 900, METERS);
+        check("clockwise roundabout (33), exit at 90 (the first, on the left): 0xc9 (201) at 270, as the car's own: " + c.calls,
+                c.calls.contains("tbt 201 65535 270.0 900.0 0 0 0 0 0"));
+        int[][] want = { { 180, 192, 0 }, { 135, 203, 315 }, { 270, 195, 90 }, { 315, 196, 135 }, { 45, 200, 225 }, { 90, 201, 270 } };
+        boolean all = true;
+        String got = "";
+        for (int[] w : want) {
+            int[] r = AaTurns.roundaboutIcon(w[0], true);
+            got += " " + w[0] + "->" + r[0] + "/" + r[1];
+            all &= r[0] == w[1] && r[1] == w[2];
+        }
+        check("clockwise exits: 180 0xc0, 135 0xcb (never 0xca), 270 0xc3, 315 0xc4, 45 0xc8, 90 0xc9:" + got, all);
+        check("counterclockwise as before: 90 -> 99 at 90", AaTurns.roundaboutIcon(90, false)[0] == 99 && AaTurns.roundaboutIcon(90, false)[1] == 90);
+        c.calls.clear();
+        t.nextTurn(Dumps.step(44, "Ring Rd"), 0, 33, 0, 0);
+        t.nextTurn("Ring Rd", UNSPECIFIED, RB_EXIT, -1, 0);
+        t.nextTurnDistance(600, 40, 600, METERS);
+        check("in it (44, no side, no angle): its clockwise exit stays: " + c.calls, c.calls.toString().contains("tbt 201 65535 270.0 600.0"));
+        t.nextTurnDistance(200, 15, 200, METERS);
+        check("near it, standard turns: the car's clockwise roundabout (33) at the exit's direction: " + c.calls,
+                c.calls.toString().contains("tbt 33 0 270.0 200.0"));
+        t.nextTurn("Circle Dr", RIGHT, 64, 90, 13 | 1 << 8);
+        t.nextTurnDistance(800, 0, 800, METERS | 0x200);
+        c.calls.clear();
+        t.nextTurn(null, 0, 67, 0, 1);
+        check("a roundabout ahead, once the connection has seen a clockwise one: clockwise too (201 at 270): " + c.calls,
+                c.calls.toString().contains("list {1 201 270 [Circle Dr]"));
+        AaTurns u = new AaTurns(new android.content.Context(), c, new Handler());
+        u.status(1);
+        u.nextTurn(Dumps.step(35, "Loop"), 0, 33, 0, 0);
+        u.nextTurn("Loop", 1, RB_BOTH, 90, 0);
+        c.calls.clear();
+        u.nextTurnDistance(900, 60, 900, METERS);
+        check("counterclockwise (35): as before, 99 at 90: " + c.calls, c.calls.toString().contains("tbt 99 65535 90.0 900.0"));
+        Car.unit = Car.DISTANCE_MILES;
     }
 
     /** tbt_map_side_streets: a TURN's side streets from the car's map (MapJunction) */
