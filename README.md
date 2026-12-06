@@ -88,7 +88,7 @@ one), a JDK and the Android SDK:
 ```sh
 $HMGAPI_SDK/bin/build-mod.sh projection-tbt out
 HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/test.sh          # the engine: plan, apply, restore
-for t in aaturns cpturns aa-support aa-text settings-import navi navigraph ceev-tbt recipes; do
+for t in aaturns cpturns aa-support aa-text settings-import navi navigraph dipo-part ceev-tbt recipes; do
     HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/tools/$t/test.sh
 done
 ```

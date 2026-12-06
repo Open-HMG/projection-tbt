@@ -28,7 +28,10 @@ public final class ArHud {
 
     /** true unless the car says it has no AR HUD; why goes to the log once per answer */
     public static synchronized boolean present(Context c, StringBuilder why) {
-        if (known != null) return known;
+        if (known != null) {
+            why.append(known ? "an AR HUD (read before)" : "no AR HUD (read before)");
+            return known;
+        }
         Boolean b;
         try {
             Object usm = hmgapi.hook.Points.newInstance(null, "framework.usm_manager.new", c);
