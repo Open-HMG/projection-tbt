@@ -325,6 +325,7 @@ public final class AaTurnsTest {
         leftHandTraffic();
         roadLine();
         noArHud();
+        trapBar();
         hudNextTurn();
         mapSideStreets();
         laneSideStreets();
@@ -383,19 +384,27 @@ public final class AaTurnsTest {
     }
 
     static float kmh = Float.NaN;
+    static final java.util.List<Integer> bars = new java.util.ArrayList<Integer>();
+
+    static CarSide side() {
+        return new CarSide() {
+            @Override
+            public float speedKmh() {
+                return kmh;
+            }
+
+            @Override
+            public void bar(int level) {
+                bars.add(level);
+            }
+        };
+    }
 
     static AaTurns own(Handler h, boolean withSpeed) {
         AaTurns t = new AaTurns(new android.content.Context(), c, h);
         t.standardTurns = true;
         t.arHud = false;
-        if (withSpeed) {
-            t.car = new CarSide() {
-                @Override
-                public float speedKmh() {
-                    return kmh;
-                }
-            };
-        }
+        if (withSpeed) t.car = side();
         t.status(1);
         return t;
     }
@@ -527,6 +536,50 @@ public final class AaTurnsTest {
         a.nextTurnDistance(300, 20, 300, METERS);
         g = calls();
         check("AR HUD: a fork is FORK_2 (25) at 90: " + g, g.contains("tbt 25 0 90.0 300.0 0 0 0 60 0"));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** the bar's level for the car navigation's trap frame (TrapBar): on change, again every 2 s, 0 at the end */
+    static void trapBar() {
+        final int RIGHT = 2, TURN = 4, METERS = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 72f;
+        bars.clear();
+        AaTurns t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(900, 45, 900, METERS);
+        check("far: no bar sent (none was on): " + bars, bars.isEmpty());
+        t.nextTurnDistance(300, 15, 300, METERS);
+        check("near: its level (100) to the trap frame: " + bars, bars.equals(java.util.Arrays.asList(100)));
+        kmh = 0f;   // stopped at a light: no glide in between
+        h.advance(1000);
+        t.nextTurnDistance(280, 14, 280, METERS);
+        check("the same level within 2 s: not again: " + bars, bars.equals(java.util.Arrays.asList(100)));
+        h.advance(1100);
+        t.nextTurnDistance(271, 13, 271, METERS);
+        check("the same level 2 s on: again (the navigation's side lets a level go after 5 s): " + bars, bars.equals(java.util.Arrays.asList(100, 100)));
+        t.nextTurnDistance(150, 8, 150, METERS);
+        check("a new level at once (150 of 300 m: 50): " + bars, bars.get(bars.size() - 1) == 50);
+        t.status(2);
+        check("route over: 0: " + bars, bars.get(bars.size() - 1) == 0);
+        bars.clear();
+        c = new Cluster();
+        AaTurns a = new AaTurns(new android.content.Context(), c, new Handler());
+        a.standardTurns = true;
+        a.car = side();
+        a.status(1);
+        a.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        a.nextTurnDistance(440, 30, 440, METERS);
+        check("AR HUD: standard()'s own bar (90) goes to the trap frame too: " + bars, bars.equals(java.util.Arrays.asList(90)));
+        bars.clear();
+        AaTurns i = new AaTurns(new android.content.Context(), c, new Handler());
+        i.car = side();
+        i.status(1);
+        i.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        i.nextTurnDistance(100, 10, 100, METERS);
+        check("standard turns off (the icons): never a bar: " + bars, bars.isEmpty());
         Car.unit = Car.DISTANCE_MILES;
     }
 

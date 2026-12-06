@@ -122,6 +122,7 @@ public final class Tbt extends ModEntry {
             }
         };
         for (String m : NAVI_TBT) mod.hook(null, "framework.navigation_cluster." + m, skip);
+        TrapBar.install(mod, app.context);
         mod.log("navigation: turn-by-turn yields to " + (aaGuidance ? "Android Auto and CarPlay" : "CarPlay")
                 + " in " + app.processName);
     }

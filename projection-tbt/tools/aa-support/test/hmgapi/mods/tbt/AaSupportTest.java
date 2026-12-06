@@ -224,5 +224,16 @@ public final class AaSupportTest {
         check(ArHud.present(null, why), "not readable: treated as an AR HUD");
         check(why.toString().contains("treated as an AR HUD"), "... and says so: " + why);
         System.out.println("ok    AR HUD detection: " + (checks - before) + " checks");
+        before = checks;
+        check(hmgapi.hook.Hooks.hooked.contains("FakeNavigationCluster.updateTBTTrapInfo/17")
+                && hmgapi.hook.Hooks.hooked.contains("FakeNavigationCluster.updateTBTTrapInfoNew/1"),
+                "the car navigation's two trap calls hooked by name: " + hmgapi.hook.Hooks.hooked);
+        int[] nav = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 60, 14, 15, 16, 17 };
+        int[] w = TrapBar.withBar(nav, 70);
+        check(w[TrapBar.BAR] == 70 && w[12] == 60 && nav[TrapBar.BAR] == 0, "withBar: the level in, the speed limit (60) kept, the original as it was");
+        check(TrapBar.withBar(null, 40)[12] == 255 && TrapBar.withBar(null, 40)[TrapBar.BAR] == 40, "no navigation frame yet: the empty one (no limit) with the level");
+        check(TrapBar.active(50, 1000, 6000, true) && !TrapBar.active(50, 1000, 6001, true), "a level is good for 5 s");
+        check(!TrapBar.active(50, 1000, 2000, false) && !TrapBar.active(0, 1000, 2000, true), "not without a phone guiding, nor at 0");
+        System.out.println("ok    distance bar in the trap frame: " + (checks - before) + " checks");
     }
 }

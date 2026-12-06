@@ -30,6 +30,15 @@ class CarLink implements CarSide {
     }
 
     @Override
+    public void bar(int level) {
+        try {
+            context.sendBroadcast(new android.content.Intent(TrapBar.ACTION).setPackage(TrapBar.NAVIGATION).putExtra("level", level));
+        } catch (Throwable t) {
+            mod.error(who + ": distance bar", t);
+        }
+    }
+
+    @Override
     public float speedKmh() {
         long n = SystemClock.elapsedRealtime();
         try {
