@@ -108,15 +108,18 @@ public final class AaTurnsTest {
         ds.nextTurnDistance(9, 1, 29529, FEET);
         c.calls.clear();
         ds.nextTurn("Home", RIGHT, DESTINATION, -1, 0);
-        expect("destination on the right, just after a turn: its icon (113), not ARRIVED (3)",
-                "road [Home]", "tbt 113 65535 0.0 29.529 0 0 3 32 0", "hud f201710000" + utf16("Home"), "2c 3 0 29 0 0 0 0 0 0");
+        expect("destination on the right, just after a turn: the road; the frame waits for the destination's own distance",
+                "road [Home]");
         ds.nextTurnDistance(4828, 300, 3000, MILES_P1);
-        expect("destination 3 mi out: still its icon", "tbt 113 65535 0.0 3.0 0 0 2 32 0", "2c 2 0 3 0 0 0 0 0 0");
+        expect("destination 3 mi out: its icon (113), not ARRIVED (3), never with the last turn's 9 m",
+                "tbt 113 65535 0.0 3.0 0 0 2 32 0", "hud f201710000" + utf16("Home"), "2c 2 0 3 0 0 0 0 0 0");
         ds.nextTurnDistance(10, 1, 32808, FEET);
         expect("destination 10 m out, standard turns off: still its icon (ARRIVED is only the car's own format)",
                 "tbt 113 65535 0.0 32.808 0 0 3 32 0", "2c 3 0 32 0 0 0 0 0 0");
         ds.nextTurn("Home", LEFT, DESTINATION, -1, 0);
+        ds.nextTurnDistance(10, 1, 32808, FEET);
         ds.nextTurn("Home", 0, DESTINATION, -1, 0);
+        ds.nextTurnDistance(10, 1, 32808, FEET);
         expect("destination on the left 114, ahead 112, with its own text (not the last turn's road)",
                 "road [Home]", "tbt 114 65535 0.0 32.808 0 0 3 32 0", "hud f201720000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0",
                 "road [Home]", "tbt 112 65535 0.0 32.808 0 0 3 32 0", "hud f201700000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0");
@@ -126,11 +129,22 @@ public final class AaTurnsTest {
         da.nextTurn("Pine St", RIGHT, TURN, -1, 0);
         da.nextTurnDistance(9, 1, 29529, FEET);
         c.calls.clear();
+        Handler dh = new Handler();
+        AaTurns db = new AaTurns(new android.content.Context(), c, dh);
+        db.standardTurns = true;
+        db.status(1);
+        db.nextTurn("Pine St", RIGHT, TURN, -1, 0);
+        db.nextTurnDistance(9, 1, 29529, FEET);
+        c.calls.clear();
+        db.nextTurn("Home", LEFT, DESTINATION, -1, 0);
+        expect("standard turns: a new destination waits for its distance", "road [Home]");
+        dh.advance(1000);
+        expect("standard turns: no distance within 1 s: its icon (114) with none, not ARRIVED from the last turn's 9 m",
+                "tbt 114 65535 0.0 -1.0 0 0 3 254 -2", "hud f201720000" + utf16("Home"));
         da.nextTurn("Home", LEFT, DESTINATION, -1, 0);
-        expect("standard turns: a new destination forgets the last turn's 9 m: its icon (114), not ARRIVED",
-                "road [Home]", "tbt 114 65535 0.0 29.529 0 0 3 0 0", "hud f201720000" + utf16("Home"), "2c 3 0 29 0 0 0 0 0 0");
         da.nextTurnDistance(4828, 300, 3000, MILES_P1);
-        expect("standard turns: destination 3 mi out: its icon", "tbt 114 65535 0.0 3.0 0 0 2 0 0", "2c 2 0 3 0 0 0 0 0 0");
+        expect("standard turns: destination 3 mi out: its icon", "road [Home]", "tbt 114 65535 0.0 3.0 0 0 2 0 0",
+                "hud f201720000" + utf16("Home"), "2c 2 0 3 0 0 0 0 0 0");
         da.nextTurnDistance(15, 1, 49213, FEET);
         expect("standard turns: destination within 20 m: ARRIVED (3)", "tbt 3 0 0.0 49.213 0 0 3 0 0", "2c 3 0 49 0 0 0 0 0 0");
         da.nextTurn("Home", LEFT, DESTINATION, -1, 0);
@@ -231,7 +245,10 @@ public final class AaTurnsTest {
         s.nextTurn("Hwy 9", 0, 14, -1, 0);
         check("maneuver log, standard turns: also what goes out near it",
                 "HMG-API [projection-tbt] AA turn: event 14 side 0 angle -1 number 0 -> type 65 dir 0, near: type 13 dir 0".equals(android.util.Log.last));
-        expect("standard: straight near: TURN 0", "road [Hwy 9]", "tbt 13 0 0.0 29.529 0 0 3 10 0",
+        expect("standard: a new maneuver (straight): the road; its frame waits for its distance, not the last turn's 29 ft",
+                "road [Hwy 9]");
+        s.nextTurnDistance(9, 1, 29529, FEET);
+        expect("standard: straight near: TURN 0", "tbt 13 0 0.0 29.529 0 0 3 10 0",
                 "hud f201410000" + utf16("Hwy 9"), "2c 3 0 29 0 0 0 0 0 0");
 
         final int SLIGHT = 3, SHARP = 5, UTURN = 6, ON_RAMP = 7, OFF_RAMP = 8, FORK = 9, MERGE = 10, RB_EXIT = 12, RB_BOTH = 13, DEST = 19, FERRY = 16;
@@ -285,7 +302,9 @@ public final class AaTurnsTest {
         rr.status(3);
         check("rerouting again while it shows: no second wait", rh.delayed == null);
         rr.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
-        expect("the new route's first turn replaces it", "road [Oak Ave]", "tbt 13 0 270.0 0.186 0 0 2 60 0",
+        expect("the new route's first turn: its road; Recalculating stays until its distance", "road [Oak Ave]");
+        rr.nextTurnDistance(300, 20, 186, MILES_P1);
+        expect("the new route's first turn replaces it", "tbt 13 0 270.0 0.186 0 0 2 60 0",
                 "hud f201460000" + utf16("Oak Ave"), "2c 2 2 0 0 0 0 0 0 0");
         rr.status(3);
         rh.delayed.run();
@@ -546,8 +565,10 @@ public final class AaTurnsTest {
                 "road [Main St]", "tbt 67 65535 90.0 800.0 0 0 0 32 0", "2c 0 0 800 0 0 0 0 0 0",
                 "tbt 67 65535 90.0 790.0 0 0 0 32 0", "2c 0 0 790 0 0 0 0 0 0");
         t.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
-        expect("a new turn: the old next turn goes from the HUD list", "road [Oak Ave]",
-                "tbt 70 65535 270.0 790.0 0 0 0 32 0", "hud f201460000" + utf16("Oak Ave"), "2c 0 0 790 0 0 0 0 0 0");
+        expect("a new turn: its road; its frame waits for its own distance (not the last turn's 790 m)", "road [Oak Ave]");
+        t.nextTurnDistance(1200, 90, 1200, METERS);
+        expect("a new turn: the old next turn goes from the HUD list",
+                "tbt 70 65535 270.0 1.2 0 0 1 32 0", "hud f201460000" + utf16("Oak Ave"), "2c 1 2 1 0 0 0 0 0 0");
         Car.unit = Car.DISTANCE_MILES;
     }
 }
