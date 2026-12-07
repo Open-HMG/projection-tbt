@@ -219,7 +219,7 @@ public final class CpTurnsTest {
         t.routeGuidance(msg(0, U16, i(1), 19, STR, s("Waze"), 5, U64, l(0)));
         check("source change: route guidance restarted", restarted.await(2, TimeUnit.SECONDS));
         expect("source change (Maps to Waze): HUD cleared; the reset state is 0 until the phone resends it, so cleared again",
-                "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2", "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2");
+                "list", "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2", "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2");
 
         t.maneuver(maneuver(5, ARRIVE, 0, 0, 0, "Home Rd", 100));
         t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(6), 4, STR, s("Home"), 11, STR, s("300"), 12, ENUM, i(FEET), 13, U16, i(5)));
@@ -274,6 +274,7 @@ public final class CpTurnsTest {
         evergreenFixes();
         sideStreets();
         iconFallbacks();
+        CpFutureTest.run();
         System.exit(fail);
     }
 
@@ -508,7 +509,7 @@ public final class CpTurnsTest {
         t.maneuver(msg(0, U16, i(1), 1, U16, i(2), 3, ENUM, i(6), 4, STR, s("Ring Rd"), 5, U32, i(600)));
         t.routeGuidance(msg(0, U16, i(1), 11, STR, s("600"), 13, U16, i(2)));
         expect("enter roundabout with no junction or angle: text and distance live (straight), not nothing",
-                "road [Ring Rd]", "tbt 65 0 0.0 600.0 0 0 0 0 0", "hud f201410000" + utf16("Ring Rd"), "2c 0 0 600 0 0 0 0 0 0");
+                "road [Ring Rd]", "tbt 65 0 0.0 600.0 0 0 0 0 0", "hud f201410000" + utf16("Ring Rd"), "2c 0 0 600 0 0 0 0 0 0", "list");
         Car.unit = unit;
     }
 

@@ -132,6 +132,18 @@ to guiding on the same route. Distances for the old turn don't replace it. A sho
 leaves the turn as it is. Without it, the AR HUD broke for about a minute after a missed exit
 on a US EV6 while Android Auto's new route settled.
 
+## CarPlay's upcoming turns
+
+A route update selects the current maneuver and its ordered successors. Once the
+current turn is displayed, a late maneuver update explicitly addressed to that
+component and a selected future index can update the HUD preview and the typed
+upcoming list without sending the current turn, its countdown or the trip again.
+The HUD preview shows only the immediate successor. A recognizable turn can
+appear there before its distance arrives. The typed list can show up to three
+available successors, each using its own between-maneuver distance in the car's
+selected units. An empty selection or the end of guidance withdraws outstanding
+CarPlay rows while CarPlay still owns the display.
+
 ## Lanes
 
 The car navigation keeps running under a phone's guidance with no route, and sends the

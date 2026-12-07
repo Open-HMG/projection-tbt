@@ -5,6 +5,7 @@ import android.text.format.DateFormat;
 
 import com.tcc.iap2.Iap2NotiMsg;
 
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.LinkedHashMap;
 
@@ -71,6 +72,9 @@ final class CpTurns {
      * previous turn doesn't stay up (Apple Maps' "straight, 10 ft" while it guided to an exit).
      */
     int shownId = -1, shownIndex = -1, shownType = -1;
+    /** Upcoming rows last supplied by this listener, and the component that selected them. */
+    Cluster.Turn[] aheadRows;
+    int aheadId = -1;
     /**
      * component id -> the current maneuver's index, for a route update that came before that
      * maneuver's details: when they arrive the turn goes out then, instead of at the next route
@@ -172,7 +176,7 @@ final class CpTurns {
                 if (x != null) x.read(index, id, msg);
                 else m.put(index, new Maneuver(index, id, msg));
             }
-            for (Integer id : maneuvers.keySet().toArray(new Integer[0])) arrived(id, index);
+            for (Integer id : maneuvers.keySet().toArray(new Integer[0])) arrived(id, index, false);
             return;
         }
         for (int k = 0; k < ids.length; k++) {
@@ -188,7 +192,22 @@ final class CpTurns {
                 maneuvers.put(id, m);
             }
         }
-        for (int k = 0; k < ids.length; k++) arrived(ids[k], index);
+        boolean identified = ids.length == 1 && uniqueU16(g, 0) == ids[0] && uniqueU16(g, 1) == index;
+        for (int k = 0; k < ids.length; k++) arrived(ids[k], index, identified);
+    }
+
+    static int uniqueU16(Iap2NotiMsg.Iap2ObjGroup group, int field) {
+        int value = -1;
+        for (int k = 0; k < group.getItemCnt(); k++) {
+            Iap2NotiMsg.Iap2ObjItem item = group.getObjItem(k);
+            if (item == null) return -1;
+            if (item.getItemId() != field) continue;
+            if (value >= 0 || item.getItemParamType() != 5 || item.getItemObjCount() != 1) return -1;
+            int[] values = item.getItemIntArray();
+            if (values == null || values.length != 1 || values[0] < 0 || values[0] > 65535) return -1;
+            value = values[0];
+        }
+        return value;
     }
 
     /**
@@ -196,11 +215,24 @@ final class CpTurns {
      * maneuver (it was the current one, with no details yet), send the turn now. Evergreen's
      * 1.2.0.103 found the same wait in DiPO's own manager.
      */
-    void arrived(Integer id, int index) {
+    void arrived(Integer id, int index, boolean identified) {
         Integer want = waiting.get(id);
-        if (want == null || want != index) return;
-        waiting.remove(id);
-        turn(id, updates.get(id));
+        Update u = updates.get(id);
+        if (want != null && want == index) {
+            waiting.remove(id);
+            turn(id, u);
+            return;
+        }
+        // Refresh only the displays which use a future maneuver. A 121 alone does
+        // not select a route, change the current distance, or take over guidance.
+        if (!identified || shownId != id || u == null || !guiding(u) || u.list == null || u.list.length < 2
+                || shownIndex != u.list[0] || !Car.carPlayGuiding(context)) return;
+        for (int k = 1; k < u.list.length; k++) {
+            if (u.list[k] != index || index == shownIndex) continue;
+            if (k == 1) refreshHudAhead(id, u);
+            sendAhead(id, u, true);
+            return;
+        }
     }
 
     /** LaneGuidance (the build's applyLanes): up to 8 lanes as the cluster's 0xF1 frame */
@@ -295,11 +327,15 @@ final class CpTurns {
 
     /** route guidance stopped (DiPO e/u.nS: the car's navigation took turn-by-turn back, or state 0) */
     void stop() {
+        waiting.clear();
+        shownIndex = -1;
+        clearAhead(-1);
         hudBlank();
     }
 
     /** forget every component's state and maneuvers (DiPO e/u.nT) */
     void reset() {
+        clearAhead(-1);
         for (LinkedHashMap<Integer, Maneuver> m : maneuvers.values()) {
             if (m != null) m.clear();
         }
@@ -341,7 +377,8 @@ final class CpTurns {
         logRoute(id, u);
         if (u.state == 0) {
             waiting.remove(id);
-            stop();
+            clearAhead(id);
+            hudBlank();
             return;
         }
         int[] list = u.list == null ? null : u.list.clone();
@@ -349,11 +386,13 @@ final class CpTurns {
         LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
         if (list == null || list.length == 0) {
             waiting.remove(id);
+            retireAhead(id);
             return;
         }
         Maneuver x = m == null ? null : m.get(list[0]);
         if (x == null) {
             waiting.put(id, list[0]);
+            retireAhead(id);
             return;
         }
         waiting.remove(id);
@@ -364,6 +403,7 @@ final class CpTurns {
         cluster.crossroadName(x.afterRoad);
         if (icon == 0) {
             clearShown(id, list[0], x.type);
+            retireAhead(id);
             return;
         }
         // the distance to it: the phone's own figure (item 11) in its units; without one, its
@@ -381,7 +421,13 @@ final class CpTurns {
             }
         } else {
             int meters = startupMeters(u, x);
-            if (meters < 0) return;
+            if (meters < 0) {
+                if (shownId == id && shownIndex == list[0] && guiding(u) && Car.carPlayGuiding(context)) {
+                    refreshHudAhead(id, u);
+                    sendAhead(id, u, true);
+                } else retireAhead(id);
+                return;
+            }
             unit = meterUnit(meters, Car.distanceUnit(context));
             dist = inUnit(meters, unit);
         }
@@ -402,7 +448,26 @@ final class CpTurns {
         sendHud(icon, id, u);
         sendHudDist(dist, unit);
         sendTrip(u);
-        sendAhead(id, u);
+        if (guiding(u)) sendAhead(id, u, false);
+        else retireAhead(id);
+    }
+
+    static boolean guiding(Update u) {
+        return u.state == 1 || u.state == 6;
+    }
+
+    void retireAhead(int id) {
+        if (id == shownId && hudNext != 0 && Car.carPlayGuiding(context)) sendHudFrame(hudType, 0, hudRoad);
+        clearAhead(id);
+    }
+
+    // A newer stock or Android Auto update can already own the same list. Forget
+    // the old CarPlay rows at that boundary without sending a late blank.
+    void clearAhead(int id) {
+        if (aheadRows == null || (id >= 0 && id != aheadId)) return;
+        aheadRows = null;
+        aheadId = -1;
+        if (Car.carPlayGuiding(context)) cluster.turnList(new Cluster.Turn[0]);
     }
 
     /** the phone's formatted distance (item 11) as a number; NaN when absent or not a number */
@@ -807,18 +872,33 @@ final class CpTurns {
     /** the HUD's list frame (0xF2): count, this icon, the next turn's icon, 0, road after this turn (UTF-16LE) */
     void sendHud(int type, Integer id, Update u) {
         if (type < 64) return;
-        int next = 0;
         String road = "";
         LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
         int[] list = u == null ? null : u.list;
         if (m != null && list != null && list.length > 0) {
             Maneuver x = m.get(list[0]);
             if (x != null && x.afterRoad != null) road = x.afterRoad;
-            if (list.length > 1) {
-                Maneuver y = m.get(list[1]);
-                if (y != null && y.distance > 0) next = aheadIcon(y.type, y.side, y.junction, y.exit);
-            }
         }
+        sendHudFrame(type, hudAhead(u, m), road);
+    }
+
+    void refreshHudAhead(Integer id, Update u) {
+        if (hudType >= 64 && hudRoad != null) sendHudFrame(hudType, hudAhead(u, maneuvers.get(id)), hudRoad);
+    }
+
+    static int hudAhead(Update u, LinkedHashMap<Integer, Maneuver> maneuvers) {
+        if (u == null || !guiding(u) || u.list == null || u.list.length < 2 || u.list[1] == u.list[0]
+                || maneuvers == null) return 0;
+        Maneuver next = maneuvers.get(u.list[1]);
+        // Unlike the typed row, the HUD icon carries no quantity. An
+        // independently recognizable turn need not wait for its interval.
+        if (isUpcoming(next) || (next != null && next.hasType && !next.hasDistance
+                && icon(next.type, next.side, next.junction, next.exit, 1) >= 64))
+            return aheadIcon(next.type, next.side, next.junction, next.exit);
+        return 0;
+    }
+
+    void sendHudFrame(int type, int next, String road) {
         if (hudType == type && hudNext == next && hudRoad != null && hudRoad.equals(road)) return;
         byte[] r;
         try {
@@ -939,30 +1019,30 @@ final class CpTurns {
         cluster.tbtSubInfo(whole + tenths / 10f, d > 0 ? 0 : -1, unit, hour, minute, timeType, timeType < 0 ? -1 : timeFormat, 0f, -1, 0);
     }
 
-    /** up to 3 upcoming turns after this one (updateTPTurnList), distances in the owner's units */
-    void sendAhead(Integer id, Update u) {
-        int[] list = u == null ? null : u.list;
-        if (id == null || list == null || list.length <= 1) return;
+    static boolean isUpcoming(Maneuver x) {
+        return x != null && x.hasType && x.hasDistance && x.distance > 0;
+    }
+
+    /** Up to 3 upcoming turns, each with its own interval (item 5), in the owner's units. */
+    void sendAhead(Integer id, Update u, boolean changedOnly) {
+        int[] list = u.list;
         LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
-        if (m == null) return;
-        int count = 0;
-        for (int k = 1; k < list.length && count < 3; k++) {
-            Maneuver x = m.get(list[k]);
-            if (x != null && x.distance > 0) count++;
+        if (m == null || list.length <= 1) {
+            clearAhead(-1);
+            return;
         }
-        if (count == 0) return;
         int owner = Car.distanceUnit(context);
-        Cluster.Turn[] turns = new Cluster.Turn[count];
+        Cluster.Turn[] turns = new Cluster.Turn[Math.min(3, list.length - 1)];
         int n = 0;
-        for (int k = 1; k < list.length && n < 3; k++) {
+        for (int k = 1; k < list.length && n < turns.length; k++) {
             Maneuver x = m.get(list[k]);
-            if (x == null || x.distance <= 0 || n >= count) continue;
+            if (list[k] == list[0] || !isUpcoming(x)) continue;
             Cluster.Turn t = new Cluster.Turn();
             t.type = aheadIcon(x.type, x.side, x.junction, x.exit);
             t.direction = 0;
             t.traffic = 0;
             t.no = n + 1;
-            t.name = x.afterRoad == null ? "" : x.afterRoad;
+            t.name = x.hasAheadRoad && x.afterRoad != null ? x.afterRoad : "";
             t.exitNumber = "";
             int d = x.distance;
             float f = d;
@@ -987,7 +1067,24 @@ final class CpTurns {
             t.unit = unit;
             turns[n++] = t;
         }
-        if (n > 0) cluster.turnList(turns);
+        if (n == 0) {
+            clearAhead(-1);
+            return;
+        }
+        Cluster.Turn[] rows = n == turns.length ? turns : Arrays.copyOf(turns, n);
+        if (changedOnly && aheadId == id && sameAhead(rows, aheadRows)) return;
+        cluster.turnList(rows);
+        aheadId = id;
+        aheadRows = rows;
+    }
+
+    private static boolean sameAhead(Cluster.Turn[] a, Cluster.Turn[] b) {
+        if (b == null || a.length != b.length) return false;
+        for (int k = 0; k < a.length; k++) {
+            if (a[k].type != b[k].type || a[k].distance != b[k].distance || a[k].unit != b[k].unit
+                    || !a[k].name.equals(b[k].name)) return false;
+        }
+        return true;
     }
 
     /** one display component's route guidance state (DiPO e/c) */
@@ -1130,6 +1227,10 @@ final class CpTurns {
         int[] angles;
         /** a message carried its distance (item 5) */
         boolean hasDistance;
+        /** a message carried a maneuver type (item 3) */
+        boolean hasType;
+        /** the upcoming label still belongs to this maneuver's interpretation */
+        boolean hasAheadRoad;
         /** this update carried JunctionElementExitAngle (item 11): exit 0 is then straight on, not absent */
         boolean exitSent;
 
@@ -1143,7 +1244,9 @@ final class CpTurns {
             index = -1;
             description = "";
             type = 0;
+            hasType = false;
             afterRoad = "";
+            hasAheadRoad = false;
             distance = 0;
             hasDistance = false;
             distStr = "";
@@ -1160,6 +1263,8 @@ final class CpTurns {
         void read(int index, int id, Iap2NotiMsg msg) {
             Iap2NotiMsg.Iap2ObjGroup g = msg.getItemGroup();
             this.index = index;
+            int previousType = type;
+            boolean hadType = hasType, distanceUpdated = false, roadUpdated = false;
             exit = 0;
             exitSent = false;
             for (int k = 0; k < g.getItemCnt(); k++) {
@@ -1187,10 +1292,11 @@ final class CpTurns {
                         break;
                     }
                     case 6: {
-                        int[] v = n > 0 ? it.getItemIntArray() : null;
-                        if (item == 5 && v != null) {
-                            distance = v[0];
-                            hasDistance = true;
+                        if (item == 5) {
+                            int[] v = n == 1 ? it.getItemIntArray() : null;
+                            hasDistance = v != null && v.length == 1 && v[0] >= 0;
+                            distance = hasDistance ? v[0] : 0;
+                            distanceUpdated = true;
                         }
                         break;
                     }
@@ -1198,7 +1304,7 @@ final class CpTurns {
                         int[] v = n > 0 ? it.getItemIntArray() : null;
                         if (v == null) break;
                         switch (item) {
-                            case 3: type = v[0]; break;
+                            case 3: type = v[0]; hasType = true; break;
                             case 7: distUnits = v[0]; break;
                             case 8: side = v[0]; break;
                             case 9: junction = v[0]; break;
@@ -1210,13 +1316,22 @@ final class CpTurns {
                         if (v == null) break;
                         switch (item) {
                             case 2: description = v[0]; break;
-                            case 4: afterRoad = v[0]; break;
+                            case 4: afterRoad = v[0]; roadUpdated = true; break;
                             case 6: distStr = v[0]; break;
                         }
                         break;
                     }
                 }
             }
+            // A different turn at a reused index cannot reuse the old interval.
+            if (hadType && previousType != type) {
+                if (!distanceUpdated) {
+                    distance = 0;
+                    hasDistance = false;
+                }
+                hasAheadRoad = false;
+            }
+            if (roadUpdated) hasAheadRoad = true;
         }
     }
 }
