@@ -271,6 +271,7 @@ public final class CpTurnsTest {
         indiaTurns();
         standardTurns();
         missingDistance();
+        CpSelectedMetresTest.run();
         evergreenFixes();
         sideStreets();
         iconFallbacks();

@@ -440,6 +440,35 @@ final class CpTurns {
         return m;
     }
 
+    /** An addressed, active route can replace a cached label with the selected head's metres. */
+    static boolean selectedMetresOnly(Iap2NotiMsg.Iap2ObjGroup group, int component, int state, int head) {
+        if ((state != 1 && state != 6) || head < 0) return false;
+        int seen = 0;
+        for (int k = 0; k < group.getItemCnt(); k++) {
+            Iap2NotiMsg.Iap2ObjItem item = group.getObjItem(k);
+            int field = item.getItemId();
+            // A phone display tuple, even when sent in fragments, follows the existing path.
+            if (field == 11 || field == 12) return false;
+            if (field != 0 && field != 1 && field != 10 && field != 13) continue;
+            int bit = 1 << field;
+            if ((seen & bit) != 0) return false;
+            seen |= bit;
+            if (field == 10) {
+                // The caller has already checked the field's value, count and integer type.
+                if (item.getItemParamType() != 6) return false;
+                continue;
+            }
+            int expectedType = field == 1 ? 8 : 5;
+            if (item.getItemParamType() != expectedType || item.getItemObjCount() == 0) return false;
+            int[] values = item.getItemIntArray();
+            if (values == null || values.length != item.getItemObjCount()) return false;
+            if (field == 13) {
+                if (values[0] != head) return false;
+            } else if (values.length != 1 || values[0] != (field == 0 ? component : state)) return false;
+        }
+        return seen == ((1 << 0) | (1 << 1) | (1 << 10) | (1 << 13));
+    }
+
     /**
      * The current maneuver has no icon: if the main display still shows another maneuver of
      * this component, clear it and the HUD (once). The same maneuver losing its icon (an update
@@ -1036,10 +1065,17 @@ final class CpTurns {
             Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
             if (g == null) return;
             int head = list == null || list.length == 0 ? -1 : list[0];
-            boolean next = false;
+            int metresFields = 0, metres = -1;
             for (int k = 0; k < g.getItemCnt(); k++) {
                 Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
                 int item = it.getItemId(), n = it.getItemObjCount();
+                if (item == 10) {
+                    metresFields++;
+                    int tag = it.getItemParamType();
+                    int[] v = n == 1 && (tag == 2 || tag == 6) ? it.getItemIntArray() : null;
+                    if (v != null && v.length == 1 && v[0] >= 0) metres = v[0];
+                    continue;
+                }
                 switch (it.getItemParamType()) {
                     case 1:
                     case 5: {
@@ -1064,11 +1100,6 @@ final class CpTurns {
                         int[] v = n > 0 ? it.getItemIntArray() : null;
                         if (v == null) break;
                         if (item == 7) distLeft = v[0];
-                        else if (item == 10) {
-                            distNext = v[0];
-                            hasNext = true;
-                            next = true;
-                        }
                         break;
                     }
                     case 3:
@@ -1116,7 +1147,11 @@ final class CpTurns {
             // previous maneuver's, so they no longer count (else a new turn starts at the old
             // turn's last few meters, near-turn already)
             int now = list == null || list.length == 0 ? -1 : list[0];
-            if (now != head && !next) {
+            if (metresFields == 1 && metres >= 0) {
+                distNext = metres;
+                hasNext = true;
+                if (selectedMetresOnly(g, id, state, now)) nextStr = "";
+            } else if (now != head) {
                 distNext = 0;
                 hasNext = false;
             }
