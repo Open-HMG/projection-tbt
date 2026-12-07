@@ -275,6 +275,7 @@ public final class CpTurnsTest {
         sideStreets();
         iconFallbacks();
         CpFutureTest.run();
+        CpFutureLifetimeTest.run();
         System.exit(fail);
     }
 
@@ -341,9 +342,9 @@ public final class CpTurnsTest {
 
     static boolean startupCase() {
         CpTurns.Update u = new CpTurns.Update(1, msg(0, U16, i(1), 1, ENUM, i(1)));
-        CpTurns.Maneuver x = new CpTurns.Maneuver(0, 1, msg(0, U16, i(1), 1, U16, i(0), 3, ENUM, i(2)));
+        CpTurns.Maneuver x = new CpTurns.Maneuver(0, msg(0, U16, i(1), 1, U16, i(0), 3, ENUM, i(2)));
         if (CpTurns.startupMeters(u, x) != -1) return false;
-        x.read(0, 1, msg(0, U16, i(1), 1, U16, i(0), 5, U32, i(250)));
+        x.read(0, msg(0, U16, i(1), 1, U16, i(0), 5, U32, i(250)), true);
         if (CpTurns.startupMeters(u, x) != 250) return false;
         u.read(1, msg(0, U16, i(1), 10, U32, i(0)));
         return CpTurns.startupMeters(u, x) == 0;

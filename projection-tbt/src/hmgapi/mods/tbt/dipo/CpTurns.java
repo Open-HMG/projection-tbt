@@ -77,6 +77,8 @@ final class CpTurns {
     int aheadId = -1;
     /** Most recently observed guidance ownership, used to retire upcoming artwork. */
     boolean ownedGuidance;
+    /** The component whose upcoming artwork must retire at the next handoff. */
+    int artworkId = -1;
     /**
      * component id -> the current maneuver's index, for a route update that came before that
      * maneuver's details: when they arrive the turn goes out then, instead of at the next route
@@ -121,17 +123,17 @@ final class CpTurns {
         }
         LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
         if (m != null) {
-            // A new head that wasn't a selected successor may start a different route.
             boolean hasSelection = u.list != null && u.list.length > 0;
-            boolean newRoute = hasSelection && previous != null && previous.length > 0
-                    && previous[0] != u.list[0] && !selectedAhead(previous, u.list[0]);
-            if (!guiding(u) || !hasSelection || newRoute) {
+            if (!guiding(u) || !hasSelection) {
                 forgetAheadArtwork(m);
             } else if (previous != null && previous != u.list) {
-                for (int k = 1; k < previous.length; k++) {
+                // An unrelated head retires the old selection, including reused indices.
+                // Independently addressed details can arrive before their new selection.
+                boolean newRoute = previous[0] != u.list[0] && !selectedAhead(previous, u.list[0]);
+                for (int k = newRoute ? 0 : 1; k < previous.length; k++) {
                     int index = previous[k];
                     Maneuver x = m.get(index);
-                    if (x != null && !selectedAhead(u.list, index)) x.aheadExit = null;
+                    if (x != null && (newRoute || !selectedAhead(u.list, index))) x.aheadExit = null;
                 }
             }
         }
@@ -148,9 +150,7 @@ final class CpTurns {
 
     boolean checkArtworkOwner() {
         boolean owns = Car.carPlayGuiding(context);
-        if (ownedGuidance && !owns) {
-            for (LinkedHashMap<Integer, Maneuver> m : maneuvers.values()) forgetAheadArtwork(m);
-        }
+        if (ownedGuidance && !owns) forgetAllAheadArtwork();
         ownedGuidance = owns;
         return owns;
     }
@@ -159,6 +159,11 @@ final class CpTurns {
         if (m != null) {
             for (Maneuver x : m.values()) x.aheadExit = null;
         }
+    }
+
+    void forgetAllAheadArtwork() {
+        for (LinkedHashMap<Integer, Maneuver> m : maneuvers.values()) forgetAheadArtwork(m);
+        artworkId = -1;
     }
 
     /** the components a RouteGuidanceUpdate is for (item 0); null if it doesn't say */
@@ -228,10 +233,12 @@ final class CpTurns {
         }
         Maneuver x = m.get(index);
         if (x == null) {
-            x = new Maneuver(index, id, msg);
+            x = new Maneuver(index, msg);
             m.put(index, x);
         } else {
-            x.read(index, id, msg);
+            Update u = updates.get(id);
+            boolean current = u != null && u.state != 0 && u.list != null && u.list.length > 0 && u.list[0] == index;
+            x.read(index, msg, current);
         }
         if (retainArtwork && x.exitSent) x.aheadExit = x.exit;
     }
@@ -369,7 +376,7 @@ final class CpTurns {
     void stop() {
         waiting.clear();
         shownIndex = -1;
-        for (LinkedHashMap<Integer, Maneuver> m : maneuvers.values()) forgetAheadArtwork(m);
+        forgetAllAheadArtwork();
         clearAhead(-1);
         hudBlank();
     }
@@ -384,6 +391,7 @@ final class CpTurns {
             if (u != null) u.clear();
         }
         waiting.clear();
+        artworkId = -1;
         // what's shown stays (reset doesn't clear the main display), but no maneuver is the
         // shown one any more: the next maneuver with no icon clears it, even at the same index
         shownIndex = -1;
@@ -472,7 +480,9 @@ final class CpTurns {
             unit = meterUnit(meters, Car.distanceUnit(context));
             dist = inUnit(meters, unit);
         }
-        if (shownId != id) forgetAheadArtwork(maneuvers.get(shownId));
+        // Clearing an unsupported current icon does not hand guidance to another component.
+        if (artworkId != id) forgetAheadArtwork(maneuvers.get(artworkId));
+        artworkId = id;
         shownId = id;
         shownIndex = list[0];
         shownType = x.type;
@@ -1267,7 +1277,7 @@ final class CpTurns {
         int index, type, distance, distUnits, side, junction, exit, linkedLane;
         String description, afterRoad, distStr;
         int[] angles;
-        /** The current display can fall back to the last valid item 5 on this index. */
+        /** A valid item 5 for Main, retained across a correction of the selected head. */
         boolean hasDistance;
         /** Item 5 for this upcoming interpretation; -1 until supplied. */
         int aheadDistance;
@@ -1280,10 +1290,10 @@ final class CpTurns {
         /** this update carried JunctionElementExitAngle (item 11): exit 0 is then straight on, not absent */
         boolean exitSent;
 
-        Maneuver(int index, int id, Iap2NotiMsg msg) {
+        Maneuver(int index, Iap2NotiMsg msg) {
             if (msg == null) return;
             clear();
-            read(index, id, msg);
+            read(index, msg, false);
         }
 
         void clear() {
@@ -1308,7 +1318,7 @@ final class CpTurns {
         }
 
         /** as DiPO, the exit angle resets with every update (it's only kept if this one carries it) */
-        void read(int index, int id, Iap2NotiMsg msg) {
+        void read(int index, Iap2NotiMsg msg, boolean current) {
             Iap2NotiMsg.Iap2ObjGroup g = msg.getItemGroup();
             this.index = index;
             int previousType = type, previousSide = side, previousJunction = junction;
@@ -1372,9 +1382,13 @@ final class CpTurns {
                     }
                 }
             }
-            // A different turn at a reused index cannot reuse the old interval.
+            // Keep the head's startup fallback across its type correction. Off the head,
+            // a replacement must receive its own interval before it can supply that fallback.
             if (hadType && previousType != type) {
-                if (!distanceUpdated) aheadDistance = -1;
+                if (!distanceUpdated) {
+                    aheadDistance = -1;
+                    if (!current) hasDistance = false;
+                }
                 hasAheadRoad = false;
             }
             if (hadType && (previousType != type || previousSide != side || previousJunction != junction))
