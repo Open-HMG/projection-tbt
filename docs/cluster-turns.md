@@ -141,8 +141,13 @@ upcoming list without sending the current turn, its countdown or the trip again.
 The HUD preview shows only the immediate successor. A recognizable turn can
 appear there before its distance arrives. The typed list can show up to three
 available successors, each using its own between-maneuver distance in the car's
-selected units. An empty selection or the end of guidance withdraws outstanding
-CarPlay rows while CarPlay still owns the display.
+selected units. A distance or road-name update preserves the last confirmed exit
+angle for the same upcoming maneuver. The angle expires when that maneuver is
+replaced or leaves the selection, and when the route or guidance owner changes.
+A new maneuver type at the same index waits for its own upcoming distance. A
+type correction to the currently selected turn can still use the current
+distance fallback. An empty selection or the end of guidance withdraws
+outstanding CarPlay rows while CarPlay still owns the display.
 
 ## Lanes
 

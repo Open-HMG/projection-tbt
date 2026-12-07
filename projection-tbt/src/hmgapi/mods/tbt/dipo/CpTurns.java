@@ -75,6 +75,8 @@ final class CpTurns {
     /** Upcoming rows last supplied by this listener, and the component that selected them. */
     Cluster.Turn[] aheadRows;
     int aheadId = -1;
+    /** Most recently observed guidance ownership, used to retire upcoming artwork. */
+    boolean ownedGuidance;
     /**
      * component id -> the current maneuver's index, for a route update that came before that
      * maneuver's details: when they arrive the turn goes out then, instead of at the next route
@@ -98,26 +100,64 @@ final class CpTurns {
     /** RouteGuidanceUpdate (DiPO e/u.c) */
     void routeGuidance(Iap2NotiMsg msg) {
         if (msg == null) return;
+        checkArtworkOwner();
         sourceCheck(msg);
         int[] ids = componentIds(msg);
         if (ids == null) {
-            for (Integer id : updates.keySet()) {
-                Update u = updates.get(id);
-                if (u != null) u.read(id, msg);
-                turn(id, u);
-            }
+            for (Integer id : updates.keySet()) readRoute(id, msg);
             return;
         }
-        for (int k = 0; k < ids.length; k++) {
-            Integer id = ids[k];
-            Update u = updates.get(id);
-            if (u != null) {
-                u.read(id, msg);
-            } else {
-                u = new Update(id, msg);
-                updates.put(id, u);
+        for (int id : ids) readRoute(id, msg);
+    }
+
+    void readRoute(int id, Iap2NotiMsg msg) {
+        Update u = updates.get(id);
+        int[] previous = u == null ? null : u.list;
+        if (u == null) {
+            u = new Update(id, msg);
+            updates.put(id, u);
+        } else {
+            u.read(id, msg);
+        }
+        LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
+        if (m != null) {
+            // A new head that wasn't a selected successor may start a different route.
+            boolean hasSelection = u.list != null && u.list.length > 0;
+            boolean newRoute = hasSelection && previous != null && previous.length > 0
+                    && previous[0] != u.list[0] && !selectedAhead(previous, u.list[0]);
+            if (!guiding(u) || !hasSelection || newRoute) {
+                forgetAheadArtwork(m);
+            } else if (previous != null && previous != u.list) {
+                for (int k = 1; k < previous.length; k++) {
+                    int index = previous[k];
+                    Maneuver x = m.get(index);
+                    if (x != null && !selectedAhead(u.list, index)) x.aheadExit = null;
+                }
             }
-            turn(id, u);
+        }
+        turn(id, u);
+    }
+
+    static boolean selectedAhead(int[] list, int index) {
+        if (list[0] == index) return false;
+        for (int k = 1; k < list.length; k++) {
+            if (list[k] == index) return true;
+        }
+        return false;
+    }
+
+    boolean checkArtworkOwner() {
+        boolean owns = Car.carPlayGuiding(context);
+        if (ownedGuidance && !owns) {
+            for (LinkedHashMap<Integer, Maneuver> m : maneuvers.values()) forgetAheadArtwork(m);
+        }
+        ownedGuidance = owns;
+        return owns;
+    }
+
+    static void forgetAheadArtwork(LinkedHashMap<Integer, Maneuver> m) {
+        if (m != null) {
+            for (Maneuver x : m.values()) x.aheadExit = null;
         }
     }
 
@@ -163,37 +203,37 @@ final class CpTurns {
             if (whole) ids = found;
         }
         if (index < 0) return;
+        boolean owns = checkArtworkOwner();
+        boolean identified = ids != null && ids.length == 1
+                && uniqueU16(g, 0) == ids[0] && uniqueU16(g, 1) == index;
         if (ids == null) {
             // a component waiting for this maneuver may have no maneuvers yet (its first route
             // update came first): give it a map, or its turn stays blank until another update
             for (Integer id : waiting.keySet()) {
                 if (maneuvers.get(id) == null) maneuvers.put(id, new LinkedHashMap<Integer, Maneuver>());
             }
-            for (Integer id : maneuvers.keySet()) {
-                LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
-                if (m == null) continue;
-                Maneuver x = m.get(index);
-                if (x != null) x.read(index, id, msg);
-                else m.put(index, new Maneuver(index, id, msg));
-            }
+            for (Integer id : maneuvers.keySet()) readManeuver(id, index, msg, false);
             for (Integer id : maneuvers.keySet().toArray(new Integer[0])) arrived(id, index, false);
             return;
         }
-        for (int k = 0; k < ids.length; k++) {
-            int id = ids[k];
-            LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
-            if (m != null) {
-                Maneuver x = m.get(index);
-                if (x != null) x.read(index, id, msg);
-                else m.put(index, new Maneuver(index, id, msg));
-            } else {
-                m = new LinkedHashMap<Integer, Maneuver>();
-                m.put(index, new Maneuver(index, id, msg));
-                maneuvers.put(id, m);
-            }
+        for (int id : ids) readManeuver(id, index, msg, identified && owns);
+        for (int id : ids) arrived(id, index, identified && owns);
+    }
+
+    void readManeuver(int id, int index, Iap2NotiMsg msg, boolean retainArtwork) {
+        LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
+        if (m == null) {
+            m = new LinkedHashMap<Integer, Maneuver>();
+            maneuvers.put(id, m);
         }
-        boolean identified = ids.length == 1 && uniqueU16(g, 0) == ids[0] && uniqueU16(g, 1) == index;
-        for (int k = 0; k < ids.length; k++) arrived(ids[k], index, identified);
+        Maneuver x = m.get(index);
+        if (x == null) {
+            x = new Maneuver(index, id, msg);
+            m.put(index, x);
+        } else {
+            x.read(index, id, msg);
+        }
+        if (retainArtwork && x.exitSent) x.aheadExit = x.exit;
     }
 
     static int uniqueU16(Iap2NotiMsg.Iap2ObjGroup group, int field) {
@@ -215,7 +255,7 @@ final class CpTurns {
      * maneuver (it was the current one, with no details yet), send the turn now. Evergreen's
      * 1.2.0.103 found the same wait in DiPO's own manager.
      */
-    void arrived(Integer id, int index, boolean identified) {
+    void arrived(Integer id, int index, boolean mayRefreshAhead) {
         Integer want = waiting.get(id);
         Update u = updates.get(id);
         if (want != null && want == index) {
@@ -225,8 +265,8 @@ final class CpTurns {
         }
         // Refresh only the displays which use a future maneuver. A 121 alone does
         // not select a route, change the current distance, or take over guidance.
-        if (!identified || shownId != id || u == null || !guiding(u) || u.list == null || u.list.length < 2
-                || shownIndex != u.list[0] || !Car.carPlayGuiding(context)) return;
+        if (!mayRefreshAhead || shownId != id || u == null || !guiding(u) || u.list == null || u.list.length < 2
+                || shownIndex != u.list[0]) return;
         for (int k = 1; k < u.list.length; k++) {
             if (u.list[k] != index || index == shownIndex) continue;
             if (k == 1) refreshHudAhead(id, u);
@@ -329,6 +369,7 @@ final class CpTurns {
     void stop() {
         waiting.clear();
         shownIndex = -1;
+        for (LinkedHashMap<Integer, Maneuver> m : maneuvers.values()) forgetAheadArtwork(m);
         clearAhead(-1);
         hudBlank();
     }
@@ -431,6 +472,7 @@ final class CpTurns {
             unit = meterUnit(meters, Car.distanceUnit(context));
             dist = inUnit(meters, unit);
         }
+        if (shownId != id) forgetAheadArtwork(maneuvers.get(shownId));
         shownId = id;
         shownIndex = list[0];
         shownType = x.type;
@@ -892,9 +934,9 @@ final class CpTurns {
         Maneuver next = maneuvers.get(u.list[1]);
         // Unlike the typed row, the HUD icon carries no quantity. An
         // independently recognizable turn need not wait for its interval.
-        if (isUpcoming(next) || (next != null && next.hasType && !next.hasDistance
-                && icon(next.type, next.side, next.junction, next.exit, 1) >= 64))
-            return aheadIcon(next.type, next.side, next.junction, next.exit);
+        if (isUpcoming(next) || (next != null && next.hasType && next.aheadDistance < 0
+                && icon(next.type, next.side, next.junction, next.aheadAngle(), 1) >= 64))
+            return aheadIcon(next.type, next.side, next.junction, next.aheadAngle());
         return 0;
     }
 
@@ -1020,7 +1062,7 @@ final class CpTurns {
     }
 
     static boolean isUpcoming(Maneuver x) {
-        return x != null && x.hasType && x.hasDistance && x.distance > 0;
+        return x != null && x.hasType && x.aheadDistance > 0;
     }
 
     /** Up to 3 upcoming turns, each with its own interval (item 5), in the owner's units. */
@@ -1038,13 +1080,13 @@ final class CpTurns {
             Maneuver x = m.get(list[k]);
             if (list[k] == list[0] || !isUpcoming(x)) continue;
             Cluster.Turn t = new Cluster.Turn();
-            t.type = aheadIcon(x.type, x.side, x.junction, x.exit);
+            t.type = aheadIcon(x.type, x.side, x.junction, x.aheadAngle());
             t.direction = 0;
             t.traffic = 0;
             t.no = n + 1;
             t.name = x.hasAheadRoad && x.afterRoad != null ? x.afterRoad : "";
             t.exitNumber = "";
-            int d = x.distance;
+            int d = x.aheadDistance;
             float f = d;
             int unit = Cluster.UNIT_M;
             if (owner == Car.DISTANCE_KM) {
@@ -1225,8 +1267,12 @@ final class CpTurns {
         int index, type, distance, distUnits, side, junction, exit, linkedLane;
         String description, afterRoad, distStr;
         int[] angles;
-        /** a message carried its distance (item 5) */
+        /** The current display can fall back to the last valid item 5 on this index. */
         boolean hasDistance;
+        /** Item 5 for this upcoming interpretation; -1 until supplied. */
+        int aheadDistance;
+        /** Confirmed exit angle for upcoming artwork, including an explicit zero. */
+        Integer aheadExit;
         /** a message carried a maneuver type (item 3) */
         boolean hasType;
         /** the upcoming label still belongs to this maneuver's interpretation */
@@ -1249,6 +1295,8 @@ final class CpTurns {
             hasAheadRoad = false;
             distance = 0;
             hasDistance = false;
+            aheadDistance = -1;
+            aheadExit = null;
             distStr = "";
             distUnits = 2;
             side = 0;
@@ -1263,7 +1311,7 @@ final class CpTurns {
         void read(int index, int id, Iap2NotiMsg msg) {
             Iap2NotiMsg.Iap2ObjGroup g = msg.getItemGroup();
             this.index = index;
-            int previousType = type;
+            int previousType = type, previousSide = side, previousJunction = junction;
             boolean hadType = hasType, distanceUpdated = false, roadUpdated = false;
             exit = 0;
             exitSent = false;
@@ -1296,6 +1344,7 @@ final class CpTurns {
                             int[] v = n == 1 ? it.getItemIntArray() : null;
                             hasDistance = v != null && v.length == 1 && v[0] >= 0;
                             distance = hasDistance ? v[0] : 0;
+                            aheadDistance = hasDistance ? distance : -1;
                             distanceUpdated = true;
                         }
                         break;
@@ -1325,13 +1374,16 @@ final class CpTurns {
             }
             // A different turn at a reused index cannot reuse the old interval.
             if (hadType && previousType != type) {
-                if (!distanceUpdated) {
-                    distance = 0;
-                    hasDistance = false;
-                }
+                if (!distanceUpdated) aheadDistance = -1;
                 hasAheadRoad = false;
             }
+            if (hadType && (previousType != type || previousSide != side || previousJunction != junction))
+                aheadExit = null;
             if (roadUpdated) hasAheadRoad = true;
+        }
+
+        int aheadAngle() {
+            return aheadExit == null ? 0 : aheadExit;
         }
     }
 }
