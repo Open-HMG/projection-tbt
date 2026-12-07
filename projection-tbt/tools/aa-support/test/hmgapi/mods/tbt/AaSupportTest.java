@@ -223,6 +223,10 @@ public final class AaSupportTest {
         check(ArHud.fromView(250) == Boolean.FALSE, "AR view 250 (a Creta Electric, which has none): none");
         check(ArHud.fromView(7) == Boolean.FALSE && ArHud.fromView(255) == Boolean.FALSE, "other values: none");
         check(ArHud.fromView(-1) == null, "-1 (no value yet): not known");
+        check(ArHud.fromView(0x1f, 15) == Boolean.TRUE, "view 0x1f with an AR left/right of 15 (a US Ioniq 5's AR HUD): an AR HUD");
+        check(ArHud.fromView(250, 250) == Boolean.FALSE && ArHud.fromView(0x1f, 250) == Boolean.FALSE && ArHud.fromView(0x1f, -1) == Boolean.FALSE,
+                "a left/right of 250 (not supported) or none: the view decides");
+        check(ArHud.fromView(3, 250) == Boolean.TRUE && ArHud.fromView(-1, 15) == null, "an AR view, or no view yet: as before");
         ArHud.reset();
         StringBuilder why = new StringBuilder();
         check(ArHud.present(null, why), "not readable: treated as an AR HUD");

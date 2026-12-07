@@ -10,6 +10,11 @@ import android.content.Context;
  * the USMManager HMG-API makes (framework.usm_manager.new; there is no hook point for the
  * getter).
  *
+ * A US Ioniq 5 with an AR HUD (260507) reports view 0x1f, the default, with its AR image's
+ * left/right adjustment (getHUD_ARLeftRight) at 15 and HUD_TYPE 2 (dumpsys com.hkmc.micom.usm,
+ * 7 Dec 2026). So any other view value falls back to that adjustment: a real one (0-249) is an
+ * AR HUD, while 250 and up (the USM's "not supported", as the Creta's view) or none is not.
+ *
  * Before the car has answered (-1: the USM service has no value yet, as early after a start),
  * or when the call fails: treated as present for now, so the car keeps the format the AR HUD
  * was tested with, and read again (at most every 30 s) until it answers. Logged either way.
@@ -31,6 +36,16 @@ public final class ArHud {
         if (v < 0) return null;
         for (int x : VIEWS) if (x == v) return Boolean.TRUE;
         return Boolean.FALSE;
+    }
+
+    /**
+     * fromView, then for a view that isn't an AR one, the AR image's left/right adjustment
+     * (leftRight; negative: not readable): 0-249 is an AR HUD's setting
+     */
+    static Boolean fromView(int v, int leftRight) {
+        Boolean b = fromView(v);
+        if (b == Boolean.FALSE && leftRight >= 0 && leftRight < 250) return Boolean.TRUE;
+        return b;
     }
 
     /** the car has answered (or the answer is final): no need to ask again */
@@ -55,9 +70,19 @@ public final class ArHud {
         try {
             Object usm = hmgapi.hook.Points.newInstance(null, "framework.usm_manager.new", c);
             int v = (Integer) usm.getClass().getMethod("getHUD_ARView").invoke(usm);
-            b = fromView(v);
+            int lr = -1;
+            if (fromView(v) == Boolean.FALSE) {
+                try {
+                    lr = (Integer) usm.getClass().getMethod("getHUD_ARLeftRight").invoke(usm);
+                } catch (Throwable ignored) {
+                    // not on this build: the view alone
+                }
+            }
+            b = fromView(v, lr);
             if (b != null) known = b;
-            why.append("AR HUD view ").append(v).append(b == null ? ": no value yet, treated as an AR HUD until it has one"
+            why.append("AR HUD view ").append(v);
+            if (lr >= 0) why.append(", AR left/right ").append(lr);
+            why.append(b == null ? ": no value yet, treated as an AR HUD until it has one"
                     : b ? ": an AR HUD" : ": no AR HUD");
         } catch (Throwable t) {
             b = null;
