@@ -212,17 +212,25 @@ public final class AaSupportTest {
         arHud();
     }
 
-    /** ArHud: the settings app's rule for the AR view value; anything not known counts as an AR HUD */
+    /** ArHud: the settings app's rule for the AR view value; no value yet counts as an AR HUD for now */
     static void arHud() {
         int before = checks;
         for (int v : new int[] { 1, 2, 3, 4, 5, 6, 0x11, 0x12, 0x13, 0x14, 0x15 }) {
             check(ArHud.fromView(v) == Boolean.TRUE, "AR view " + v + ": an AR HUD");
         }
         check(ArHud.fromView(0) == Boolean.FALSE && ArHud.fromView(0x1f) == Boolean.FALSE, "AR view 0 and 0x1f: none");
-        check(ArHud.fromView(-1) == null && ArHud.fromView(7) == null && ArHud.fromView(255) == null, "other values: not known");
+        // the settings app maps every other value to its default view, which is none
+        check(ArHud.fromView(250) == Boolean.FALSE, "AR view 250 (a Creta Electric, which has none): none");
+        check(ArHud.fromView(7) == Boolean.FALSE && ArHud.fromView(255) == Boolean.FALSE, "other values: none");
+        check(ArHud.fromView(-1) == null, "-1 (no value yet): not known");
+        ArHud.reset();
         StringBuilder why = new StringBuilder();
         check(ArHud.present(null, why), "not readable: treated as an AR HUD");
         check(why.toString().contains("treated as an AR HUD"), "... and says so: " + why);
+        check(!ArHud.settled(), "... and isn't kept, so it's asked again");
+        why.setLength(0);
+        check(ArHud.present(null, why) && why.length() == 0, "... not again within 30 s, and nothing to log");
+        ArHud.reset();
         System.out.println("ok    AR HUD detection: " + (checks - before) + " checks");
         before = checks;
         check(hmgapi.hook.Hooks.hooked.contains("FakeNavigationCluster.updateTBTTrapInfo/17")
