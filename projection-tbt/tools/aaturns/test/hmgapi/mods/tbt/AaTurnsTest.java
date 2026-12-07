@@ -50,7 +50,7 @@ public final class AaTurnsTest {
         expect("guidance active: the turn that came before it goes out, with no distance yet (not 0)",
                 "tbt 67 65535 90.0 -1.0 0 0 0 254 -2", "hud f201430000" + utf16("Main St"));
         t.nextTurn("Main St", RIGHT, TURN, -1, 0);
-        expect("the same right turn again: turn, HUD list not resent", "road [Main St]", "tbt 67 65535 90.0 -1.0 0 0 0 254 -2");
+        expect("the same right turn again: turn; road line and HUD list not resent", "tbt 67 65535 90.0 -1.0 0 0 0 254 -2");
         t.nextTurnDistance(320, 30, 200, MILES_P1);
         expect("0.2 mi: HUD list unchanged, not resent", "tbt 67 65535 90.0 0.2 0 0 2 32 0", "2c 2 2 0 0 0 0 0 0 0");
         t.nextTurnDistance(100, 10, 100, METERS);
@@ -62,7 +62,7 @@ public final class AaTurnsTest {
 
         String lanes = "02" + "01aabbcc" + "02000000";
         t.nextTurn(lanes, 0, 34, 0, 0);
-        expect("lanes (count, a free byte, lane types; arrows from byte 19)", "lanes f102000102" + "0000000000000000000000000000" + "aabbcc");
+        expect("lanes 1.5 km out: held back (they show from 25 s ahead, 500 m with no speed)");
         t.nextTurn(lanes, 0, 34, 0, 0);
         expect("same lanes: not resent");
         t.nextTurn("02zz", 0, 34, 0, 0);
@@ -71,8 +71,10 @@ public final class AaTurnsTest {
         t.nextTurn("Oak Ave", LEFT, 64, 270, TURN | 255 << 8);
         t.nextTurnDistance(800, 0, 500, MILES | 0x200);
         t.nextTurnDistance(90, 9, 295000, FEET);
-        expect("distance between the turns ahead and their end: HUD list gets the next turn",
-                "tbt 67 65535 90.0 295.0 0 0 3 32 0", "hud f202434600" + utf16("Main St"), "2c 3 0 295 0 0 0 0 0 0");
+        expect("distance between the turns ahead and their end: HUD list gets the next turn; 90 m: the lanes (no navigation"
+                + " message: the library's frame: count, a free byte, lane types; arrows from byte 19)",
+                "tbt 67 65535 90.0 295.0 0 0 3 32 0", "hud f202434600" + utf16("Main St"), "2c 3 0 295 0 0 0 0 0 0",
+                "lanes f102000102" + "0000000000000000000000000000" + "aabbcc");
         t.nextTurn(null, 0, 67, 0, 1);
         expect("end of the turns ahead: the cluster's list", "list {1 70 270 [Oak Ave] [] " + (800 / 1609f) + " 2}");
         t.nextTurnDistance(80, 8, 262000, FEET);
@@ -108,34 +110,48 @@ public final class AaTurnsTest {
         ds.nextTurnDistance(9, 1, 29529, FEET);
         c.calls.clear();
         ds.nextTurn("Home", RIGHT, DESTINATION, -1, 0);
-        expect("destination on the right, just after a turn: its icon (113), not ARRIVED (3)",
-                "road [Home]", "tbt 113 65535 0.0 29.529 0 0 3 32 0", "hud f201710000" + utf16("Home"), "2c 3 0 29 0 0 0 0 0 0");
+        expect("destination on the right, just after a turn: the road; the frame waits for the destination's own distance",
+                "road [Home]");
         ds.nextTurnDistance(4828, 300, 3000, MILES_P1);
-        expect("destination 3 mi out: still its icon", "tbt 113 65535 0.0 3.0 0 0 2 32 0", "2c 2 0 3 0 0 0 0 0 0");
+        expect("destination 3 mi out: its icon (113), not ARRIVED (3), never with the last turn's 9 m",
+                "tbt 113 65535 0.0 3.0 0 0 2 32 0", "hud f201710000" + utf16("Home"), "2c 2 0 3 0 0 0 0 0 0");
         ds.nextTurnDistance(10, 1, 32808, FEET);
         expect("destination 10 m out, standard turns off: still its icon (ARRIVED is only the car's own format)",
                 "tbt 113 65535 0.0 32.808 0 0 3 32 0", "2c 3 0 32 0 0 0 0 0 0");
         ds.nextTurn("Home", LEFT, DESTINATION, -1, 0);
+        ds.nextTurnDistance(10, 1, 32808, FEET);
         ds.nextTurn("Home", 0, DESTINATION, -1, 0);
-        expect("destination on the left 114, ahead 112, with its own text (not the last turn's road)",
-                "road [Home]", "tbt 114 65535 0.0 32.808 0 0 3 32 0", "hud f201720000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0",
-                "road [Home]", "tbt 112 65535 0.0 32.808 0 0 3 32 0", "hud f201700000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0");
+        ds.nextTurnDistance(10, 1, 32808, FEET);
+        expect("destination on the left 114, ahead 112 (its text, already sent, not again)",
+                "tbt 114 65535 0.0 32.808 0 0 3 32 0", "hud f201720000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0",
+                "tbt 112 65535 0.0 32.808 0 0 3 32 0", "hud f201700000" + utf16("Home"), "2c 3 0 32 0 0 0 0 0 0");
         AaTurns da = new AaTurns(new android.content.Context(), c, new Handler());
         da.standardTurns = true;
         da.status(1);
         da.nextTurn("Pine St", RIGHT, TURN, -1, 0);
         da.nextTurnDistance(9, 1, 29529, FEET);
         c.calls.clear();
+        Handler dh = new Handler();
+        AaTurns db = new AaTurns(new android.content.Context(), c, dh);
+        db.standardTurns = true;
+        db.status(1);
+        db.nextTurn("Pine St", RIGHT, TURN, -1, 0);
+        db.nextTurnDistance(9, 1, 29529, FEET);
+        c.calls.clear();
+        db.nextTurn("Home", LEFT, DESTINATION, -1, 0);
+        expect("standard turns: a new destination waits for its distance", "road [Home]");
+        dh.advance(1000);
+        expect("standard turns: no distance within 1 s: its icon (114) with none, not ARRIVED from the last turn's 9 m",
+                "tbt 114 65535 0.0 -1.0 0 0 3 254 -2", "hud f201720000" + utf16("Home"));
         da.nextTurn("Home", LEFT, DESTINATION, -1, 0);
-        expect("standard turns: a new destination forgets the last turn's 9 m: its icon (114), not ARRIVED",
-                "road [Home]", "tbt 114 65535 0.0 29.529 0 0 3 0 0", "hud f201720000" + utf16("Home"), "2c 3 0 29 0 0 0 0 0 0");
         da.nextTurnDistance(4828, 300, 3000, MILES_P1);
-        expect("standard turns: destination 3 mi out: its icon", "tbt 114 65535 0.0 3.0 0 0 2 0 0", "2c 2 0 3 0 0 0 0 0 0");
+        expect("standard turns: destination 3 mi out: its icon", "road [Home]", "tbt 114 65535 0.0 3.0 0 0 2 0 0",
+                "hud f201720000" + utf16("Home"), "2c 2 0 3 0 0 0 0 0 0");
         da.nextTurnDistance(15, 1, 49213, FEET);
         expect("standard turns: destination within 20 m: ARRIVED (3)", "tbt 3 0 0.0 49.213 0 0 3 0 0", "2c 3 0 49 0 0 0 0 0 0");
         da.nextTurn("Home", LEFT, DESTINATION, -1, 0);
         expect("standard turns: the same destination again keeps its distance: still ARRIVED",
-                "road [Home]", "tbt 3 0 0.0 49.213 0 0 3 0 0", "2c 3 0 49 0 0 0 0 0 0");
+                "tbt 3 0 0.0 49.213 0 0 3 0 0", "2c 3 0 49 0 0 0 0 0 0");
         da.status(2);
         c.calls.clear();
 
@@ -160,12 +176,17 @@ public final class AaTurnsTest {
                 "road [Old Rd]", "tbt 99 65535 90.0 -1.0 0 0 0 254 -2", "hud f201630000" + utf16("Old Rd"));
         d.nextTurn("Old Rd", LEFT, 12, -1, 0);
         expect("in the roundabout with a side (LEFT, as for a US one): its exit stays on, not 33 (clockwise)",
-                "road [Old Rd]", "tbt 99 65535 90.0 -1.0 0 0 0 254 -2");
+                "tbt 99 65535 90.0 -1.0 0 0 0 254 -2");
         d.nextTurn("Pine St", RIGHT, TURN, -1, 0);
         expect("after the roundabout: the next turn", "road [Pine St]", "tbt 67 65535 90.0 -1.0 0 0 0 254 -2", "hud f201430000" + utf16("Pine St"));
         d.nextTurn("Ring Rd", UNSPECIFIED, 12, -1, 0);
         expect("roundabout exit with no roundabout before it: straight (65), not 64",
                 "road [Ring Rd]", "tbt 65 65535 0.0 -1.0 0 0 0 254 -2", "hud f201410000" + utf16("Ring Rd"));
+        d.nextTurn("Ring Rd", UNSPECIFIED, 12, 0, 0);
+        expect("roundabout exit with an angle of 0 (Android Auto's none) and no roundabout before it: straight (65), not 102",
+                "tbt 65 65535 0.0 -1.0 0 0 0 254 -2");
+        check("turns ahead: a roundabout exit with angle 0: straight (65); enter-and-exit with 0 keeps 102",
+                AaTurns.aheadType(12, 0, 0) == 65 && AaTurns.aheadType(11, 0, 0) == 65 && AaTurns.aheadType(13, 0, 0) == 102);
         d.nextTurn("Loop", RIGHT, 13, -1, 0);
         expect("roundabout with no angle: straight (65), not 64",
                 "road [Loop]", "tbt 65 65535 0.0 -1.0 0 0 0 254 -2", "hud f201410000" + utf16("Loop"));
@@ -231,7 +252,10 @@ public final class AaTurnsTest {
         s.nextTurn("Hwy 9", 0, 14, -1, 0);
         check("maneuver log, standard turns: also what goes out near it",
                 "HMG-API [projection-tbt] AA turn: event 14 side 0 angle -1 number 0 -> type 65 dir 0, near: type 13 dir 0".equals(android.util.Log.last));
-        expect("standard: straight near: TURN 0", "road [Hwy 9]", "tbt 13 0 0.0 29.529 0 0 3 10 0",
+        expect("standard: a new maneuver (straight): the road; its frame waits for its distance, not the last turn's 29 ft",
+                "road [Hwy 9]");
+        s.nextTurnDistance(9, 1, 29529, FEET);
+        expect("standard: straight near: TURN 0", "tbt 13 0 0.0 29.529 0 0 3 10 0",
                 "hud f201410000" + utf16("Hwy 9"), "2c 3 0 29 0 0 0 0 0 0");
 
         final int SLIGHT = 3, SHARP = 5, UTURN = 6, ON_RAMP = 7, OFF_RAMP = 8, FORK = 9, MERGE = 10, RB_EXIT = 12, RB_BOTH = 13, DEST = 19, FERRY = 16;
@@ -285,7 +309,9 @@ public final class AaTurnsTest {
         rr.status(3);
         check("rerouting again while it shows: no second wait", rh.delayed == null);
         rr.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
-        expect("the new route's first turn replaces it", "road [Oak Ave]", "tbt 70 65535 270.0 0.186 0 0 2 0 0",
+        expect("the new route's first turn: its road; Recalculating stays until its distance", "road [Oak Ave]");
+        rr.nextTurnDistance(300, 20, 186, MILES_P1);
+        expect("the new route's first turn replaces it (no lanes yet, 300 m out: the plain instruction)", "tbt 70 65535 270.0 0.186 0 0 2 0 0",
                 "hud f201460000" + utf16("Oak Ave"), "2c 2 2 0 0 0 0 0 0 0");
         rr.status(3);
         rh.delayed.run();
@@ -298,9 +324,556 @@ public final class AaTurnsTest {
         off.status(3);
         check("standard turns off: no Recalculating", oh.delayed == null);
         routeState();
+        leftHandTraffic();
+        roadLine();
+        noArHud();
+        trapBar();
+        lanes();
+        noDistance();
+        awayFromTurn();
+        endOfGuidance();
         hudNextTurn();
         laneSideStreets();
         System.exit(fail);
+    }
+
+    /**
+     * Left-hand traffic: Android Auto's clockwise roundabouts (types 32, 33, 43, 44 in the
+     * navigation message) in the car's clockwise set, the angle mirrored. The icons are the car
+     * navigation's own on a Creta Electric (India) for the same exits.
+     */
+    static void leftHandTraffic() {
+        final int RB_BOTH = 13, RB_EXIT = 12, METERS = 1, RIGHT = 2, UNSPECIFIED = 3;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        AaTurns t = new AaTurns(new android.content.Context(), c, new Handler());
+        t.standardTurns = true;
+        t.status(1);
+        t.nextTurn(Dumps.step(33, "Ring Rd"), 0, 33, 0, 0);
+        t.nextTurn("Ring Rd", RIGHT, RB_BOTH, 90, 0);
+        t.nextTurnDistance(900, 60, 900, METERS);
+        check("clockwise roundabout (33), exit at 90 (the first, on the left): 0xc9 (201) at 270, as the car's own: " + c.calls,
+                c.calls.contains("tbt 201 65535 270.0 900.0 0 0 0 0 0"));
+        int[][] want = { { 180, 192, 0 }, { 135, 203, 315 }, { 270, 195, 90 }, { 315, 196, 135 }, { 45, 200, 225 }, { 90, 201, 270 } };
+        boolean all = true;
+        String got = "";
+        for (int[] w : want) {
+            int[] r = AaTurns.roundaboutIcon(w[0], true);
+            got += " " + w[0] + "->" + r[0] + "/" + r[1];
+            all &= r[0] == w[1] && r[1] == w[2];
+        }
+        check("clockwise exits: 180 0xc0, 135 0xcb (never 0xca), 270 0xc3, 315 0xc4, 45 0xc8, 90 0xc9:" + got, all);
+        check("counterclockwise as before: 90 -> 99 at 90", AaTurns.roundaboutIcon(90, false)[0] == 99 && AaTurns.roundaboutIcon(90, false)[1] == 90);
+        c.calls.clear();
+        t.nextTurn(Dumps.step(44, "Ring Rd"), 0, 33, 0, 0);
+        t.nextTurn("Ring Rd", UNSPECIFIED, RB_EXIT, -1, 0);
+        t.nextTurnDistance(600, 40, 600, METERS);
+        check("in it (44, no side, no angle): its clockwise exit stays: " + c.calls, c.calls.toString().contains("tbt 201 65535 270.0 600.0"));
+        t.nextTurnDistance(200, 15, 200, METERS);
+        check("near it, standard turns: the car's clockwise roundabout (33) at the exit's direction: " + c.calls,
+                c.calls.toString().contains("tbt 33 0 270.0 200.0"));
+        t.nextTurn("Circle Dr", RIGHT, 64, 90, 13 | 1 << 8);
+        t.nextTurnDistance(800, 0, 800, METERS | 0x200);
+        c.calls.clear();
+        t.nextTurn(null, 0, 67, 0, 1);
+        check("a roundabout ahead, once the connection has seen a clockwise one: clockwise too (201 at 270): " + c.calls,
+                c.calls.toString().contains("list {1 201 270 [Circle Dr]"));
+        AaTurns u = new AaTurns(new android.content.Context(), c, new Handler());
+        u.status(1);
+        u.nextTurn(Dumps.step(35, "Loop"), 0, 33, 0, 0);
+        u.nextTurn("Loop", 1, RB_BOTH, 90, 0);
+        c.calls.clear();
+        u.nextTurnDistance(900, 60, 900, METERS);
+        check("counterclockwise (35): as before, 99 at 90: " + c.calls, c.calls.toString().contains("tbt 99 65535 90.0 900.0"));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    static float kmh = Float.NaN;
+    static int heading = -1;
+    static final java.util.List<Integer> bars = new java.util.ArrayList<Integer>();
+
+    static CarSide side() {
+        return new CarSide() {
+            @Override
+            public float speedKmh() {
+                return kmh;
+            }
+
+            @Override
+            public void bar(int level) {
+                bars.add(level);
+            }
+
+            @Override
+            public void remainDis(int distance, int unit, int decimal, int junction) {
+                c.calls.add("remain " + distance + " " + unit + " " + decimal + " " + junction);
+            }
+
+            @Override
+            public int heading() {
+                return heading;
+            }
+
+            @Override
+            public void arrivalHold(long ms) {
+                c.calls.add("hold " + ms);
+            }
+        };
+    }
+
+    static AaTurns own(Handler h, boolean withSpeed) {
+        AaTurns t = new AaTurns(new android.content.Context(), c, h);
+        t.standardTurns = true;
+        t.arHud = false;
+        if (withSpeed) t.car = side();
+        t.status(1);
+        return t;
+    }
+
+    static String calls() {
+        String r = c.calls.toString();
+        c.calls.clear();
+        return r;
+    }
+
+    /**
+     * No AR HUD: the near view timed by the car's speed (15 s turns, 20 s roundabouts; 300 / 400 m
+     * with no speed), latched, its bar the car's table stretched over it; the cluster's own near
+     * views for forks, ramps and exits; the distance gliding between Maps' messages. The
+     * numbers are the Creta Electric's (CretaRhdTest in sirishant/HMG-API).
+     */
+    static void noArHud() {
+        final int RIGHT = 2, LEFT = 1, TURN = 4, METERS = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        AaTurns t = own(h, false);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(900, 60, 900, METERS);
+        String g = calls();
+        check("no AR HUD, far: the icon, bar off (-1, as the car's card): " + g, g.contains("tbt 67 65535 90.0 900.0 0 0 0 0 -1"));
+        t.nextTurnDistance(337, 25, 337, METERS);
+        g = calls();
+        check("337 m in Maps' steps (350), no speed: still the card (the fixed 300 m): " + g, g.contains("tbt 67 65535 90.0 350.0 0 0 0 0 -1"));
+        t.nextTurnDistance(303, 22, 303, METERS);
+        g = calls();
+        check("300 m, no speed: TURN 90, bar 80 (the car's table at 300 m): " + g, g.contains("tbt 13 0 90.0 300.0 0 0 0 80 0"));
+        t.nextTurnDistance(150, 10, 150, METERS);
+        g = calls();
+        check("150 m: bar 40: " + g, g.contains("tbt 13 0 90.0 150.0 0 0 0 40 0"));
+
+        kmh = 72f;
+        c = new Cluster();
+        t = own(h, true);
+        t.nextTurn("Elm St", LEFT, TURN, -1, 0);
+        t.nextTurnDistance(320, 16, 320, METERS);
+        g = calls();
+        check("72 km/h: the view starts at 300 m (15 s): 320 m (Maps' 300) is in, bar full (100): " + g,
+                g.contains("tbt 13 0 270.0 300.0 0 0 0 100 0"));
+        kmh = 18f;
+        h.advance(2000);
+        t.nextTurnDistance(200, 30, 200, METERS);
+        g = calls();
+        check("slowed to 18 km/h at 200 m: stays on (latched), bar stretched over the 300 m it started at (70): " + g,
+                g.contains("tbt 13 0 270.0 200.0 0 0 0 70 0"));
+        kmh = 72f;
+        h.advance(2000);
+        t.nextTurnDistance(420, 21, 420, METERS);
+        g = calls();
+        check("Maps' distance jumps up past 300 + 50 m: let go, the card: " + g, g.contains("tbt 70 65535 270.0 400.0 0 0 0 0 -1"));
+        check("span: 36 km/h turn 150, 100 km/h 417, 250 km/h 600, 10 km/h 150; roundabouts 72 km/h 400, 10 km/h 200; none 300/400",
+                NearWindow.span(false, 36f) == 150 && NearWindow.span(false, 100f) == 417 && NearWindow.span(false, 250f) == 600
+                        && NearWindow.span(false, 10f) == 150 && NearWindow.span(true, 72f) == 400 && NearWindow.span(true, 10f) == 200
+                        && NearWindow.span(false, Float.NaN) == 300 && NearWindow.span(true, Float.NaN) == 400);
+        check("Maps' steps: 287 290, 294 290, 295 300, 312 300, 326 350, 974 950",
+                NearWindow.mapsShown(287) == 290 && NearWindow.mapsShown(294) == 290 && NearWindow.mapsShown(295) == 300
+                        && NearWindow.mapsShown(312) == 300 && NearWindow.mapsShown(326) == 350 && NearWindow.mapsShown(974) == 950);
+
+        // the near views for each maneuver
+        own("fork right: take the right branch (19) at 0", AaTurns.FORK, RIGHT, 173, 0, "19 0");
+        own("fork left: 20 at 0", AaTurns.FORK, LEFT, 174, 0, "20 0");
+        own("on-ramp right: 19 at 0", AaTurns.ON_RAMP, RIGHT, 173, 30, "19 0");
+        own("off-ramp right: EXIT_RIGHT (17) at 0", AaTurns.OFF_RAMP, RIGHT, 81, 30, "17 0");
+        own("off-ramp left: EXIT_LEFT (18) at 0", AaTurns.OFF_RAMP, LEFT, 82, 330, "18 0");
+        own("U-turn right: 31 at 90", AaTurns.U_TURN, RIGHT, 73, 270, "31 90");
+        own("U-turn left: 31 at 270", AaTurns.U_TURN, LEFT, 72, 270, "31 270");
+        own("slight left: TURN 315", AaTurns.SLIGHT_TURN, LEFT, 71, 330, "13 315");
+        own("sharp right: TURN 135", AaTurns.SHARP_TURN, RIGHT, 68, 135, "13 135");
+        own("clockwise roundabout: 33 at the exit's direction", AaTurns.ROUNDABOUT_ENTER_AND_EXIT, RIGHT, 201, 270, "33 270");
+        own("roundabout with no exit (straight): none", AaTurns.ROUNDABOUT_EXIT, 0, 65, 0, "none");
+        own("straight: none (the card)", AaTurns.STRAIGHT, 0, 65, 0, "none");
+        own("fork with no side: none", AaTurns.FORK, 3, 172, 0, "none");
+
+        kmh = 72f;
+        c = new Cluster();
+        t = own(h, true);
+        t.nextTurn("Ring Rd", RIGHT, 13, 100, 0);
+        t.nextTurnDistance(410, 20, 410, METERS);
+        g = calls();
+        check("roundabout at 72 km/h: from 400 m (20 s): roundabout 32 at the exit, bar 100: " + g, g.contains("tbt 32 0 90.0 400.0 0 0 0 100 0"));
+
+        // the glide
+        kmh = 72f;
+        c = new Cluster();
+        h = new Handler();
+        t = own(h, true);
+        t.nextTurn("Pine St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(300, 15, 300, METERS);
+        g = calls();
+        check("glide: near at 300 m: " + g, g.contains("tbt 13 0 90.0 300.0 0 0 0 100 0"));
+        h.advance(250);
+        check("250 ms at 20 m/s: 295 m, Maps' step still 300: no frame: " + c.calls, c.calls.isEmpty());
+        h.advance(250);
+        g = calls();
+        check("500 ms: 290 m: a frame with the HUD's distance: " + g, g.equals("[tbt 13 0 90.0 290.0 0 0 0 100 0, 2c 0 0 290 0 0 0 0 0 0]"));
+        h.advance(500);
+        g = calls();
+        check("1 s: 280: " + g, g.equals("[tbt 13 0 90.0 280.0 0 0 0 100 0, 2c 0 0 280 0 0 0 0 0 0]"));
+        h.advance(1000);
+        g = calls();
+        check("1.5 s after Maps' last distance the glide stops (no frame for 270): " + g, !g.contains("270.0") && h.pending.isEmpty());
+        t.nextTurnDistance(271, 13, 271, METERS);
+        g = calls();
+        check("Maps' next distance: 270 (bar: 270 of 300 m is 360 of the table's 400: 100): " + g, g.contains("tbt 13 0 90.0 270.0 0 0 0 100 0"));
+        t.nextTurnDistance(285, 15, 285, METERS);
+        g = calls();
+        check("a step back up by 14 m (Maps: 290): held at 270: " + g, g.contains("tbt 13 0 90.0 270.0 "));
+        t.nextTurnDistance(291, 15, 291, METERS);
+        g = calls();
+        check("20 m above the lowest (271): moving away, decided afresh: 290 shown, its bar from the start (100): " + g,
+                g.contains("tbt 13 0 90.0 290.0 0 0 0 100 0"));
+        kmh = 0f;
+        h.advance(250);
+        check("stopped: no glide: " + c.calls, c.calls.isEmpty());
+        t.status(2);
+        check("route over: nothing pending: " + h.pending, h.pending.isEmpty());
+
+        // the AR HUD keeps standard(): the 457 m window
+        c = new Cluster();
+        AaTurns a = new AaTurns(new android.content.Context(), c, new Handler());
+        a.standardTurns = true;
+        a.status(1);
+        a.nextTurn("01" + "02030000", 0, 34, 0, 0);   // its lane (right), so the TURN needn't wait for lanes
+        a.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        a.nextTurnDistance(440, 30, 440, METERS);
+        g = calls();
+        check("AR HUD (or not known): 440 m is in its 457 m window, its bar (90), exact meters: " + g, g.contains("tbt 13 0 90.0 440.0 0 0 0 90 0"));
+        a.nextTurn("Fork", RIGHT, AaTurns.FORK, -1, 0);
+        a.nextTurnDistance(300, 20, 300, METERS);
+        g = calls();
+        check("AR HUD: a fork is FORK_2 (25) at 90: " + g, g.contains("tbt 25 0 90.0 300.0 0 0 0 60 0"));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /**
+     * A step with no distance: Maps' depart steps leave it out (the library reads 0 m), and a
+     * reroute's first maneuver sometimes comes with the depart's. Never a "0 m" card or near view.
+     */
+    static void noDistance() {
+        final int RIGHT = 2, TURN = 4, METERS = 1, DEPART = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 0f;
+        AaTurns t = own(h, true);
+        t.nextTurn("Head west", 3, DEPART, -1, 0);
+        String g = calls();
+        t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("route start, parked: the depart step's 0 m isn't shown: " + g, !g.contains("tbt"));
+        h.advance(2000);
+        for (int i = 0; i < 5; i++) t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("...however long it lasts: " + g, !g.contains("tbt"));
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(120, 10, 120, METERS);
+        g = calls();
+        check("the first turn with its distance: shown (near at 120 m): " + g, g.contains("tbt 13 0 90.0 120.0 0 0 0"));
+        // a reroute: depart, then the first turn with the depart's missing distance, then its own
+        t.status(3);
+        t.status(1);
+        t.nextTurn("Head north", 3, DEPART, -1, 0);
+        t.nextTurnDistance(0, 0, 0, METERS);
+        h.advance(1500);
+        g = calls();
+        check("reroute: the depart step's 0 m isn't shown, nor the no-distance frame 1 s on: " + g, !g.contains("tbt"));
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(0, 0, 0, METERS);
+        h.advance(500);
+        g = calls();
+        check("its first turn with 0 m (the depart's): not shown: " + g, !g.contains("tbt"));
+        t.nextTurnDistance(30, 3, 30, METERS);
+        g = calls();
+        check("then its own distance: shown: " + g, g.contains("tbt 13 0 90.0 30.0 0 0 0"));
+        t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("a later 0 m (at the turn): shown, it's real: " + g, g.contains("tbt 13 0 90.0 0.0 0 0 0"));
+        t.status(2);
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** the end of guidance with standard turns: the arrival screen when Maps ends it at the destination, then the compass */
+    static void endOfGuidance() {
+        final int METERS = 1, DESTINATION = 19, TRIP = AaTurns.FLAG_TRIP, RIGHT = 2, TURN = 4;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 10f;
+        heading = 250;
+        AaTurns t = own(h, true);
+        t.nextTurn("Destination", RIGHT, DESTINATION, -1, 0);
+        t.nextTurnDistance(40, 5, 40, METERS);
+        t.nextTurnDistance(40, 5, 40, METERS | TRIP);
+        calls();
+        t.status(2);
+        h.advance(0);
+        String g = calls();
+        check("ended 40 m from the destination: the arrival screen, the car navigation's compass held 9 s: " + g,
+                g.contains("tbt 3 65535 0.0 0.0 -3 0 15 0 -1") && g.contains("hold 9000") && !g.contains("tbt 0 0 0.0 0.0 -1"));
+        h.advance(3000);
+        g = calls();
+        check("...sent again each second: " + g, g.split("tbt 3 65535").length - 1 == 3);
+        h.advance(5000);
+        g = calls();
+        check("8 s on: the hold ends, the compass (heading 250: mirrored on 22.5 steps, 112.5) and its sub frame once: " + g,
+                g.contains("hold 0") && g.contains("tbt 8 0 112.5 0.0 0 0 0 0 -1") && g.contains("sub 0.0 -3 15 -1 -1 -1 -1 112.5 0 -1"));
+        h.advance(5000);
+        g = calls();
+        check("the compass 3 times a second apart, then the car navigation has it: " + g, g.split("tbt 8 0").length - 1 == 2);
+        check("compassDeg: 0 -> 0, 90 -> 270, 100 -> 270, 359 -> 0, 180 -> 180",
+                EndScreen.compassDeg(0) == 0f && EndScreen.compassDeg(90) == 270f && EndScreen.compassDeg(100) == 270f
+                        && EndScreen.compassDeg(359) == 0f && EndScreen.compassDeg(180) == 180f);
+        // ended away from the destination (or long after Maps' last distance): the compass at once
+        t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(400, 30, 400, METERS);
+        t.nextTurnDistance(3000, 300, 3000, METERS | TRIP);
+        calls();
+        t.status(2);
+        h.advance(0);
+        g = calls();
+        check("route cancelled 3 km out: no arrival screen, the compass: " + g, !g.contains("tbt 3 ") && g.contains("tbt 8 0 112.5"));
+        t.status(1);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(900, 60, 900, METERS);
+        h.advance(3000);
+        g = calls();
+        check("a new route: the compass stops: " + g, !g.contains("tbt 8 "));
+        // no heading: the blank, as before
+        heading = -1;
+        t.status(2);
+        h.advance(3000);
+        g = calls();
+        check("no heading from the car: the blank: " + g, g.contains("tbt 0 0 0.0 0.0 -1 0 0 0 -1") && !g.contains("tbt 8 "));
+        // the connection ends: the blank, nothing after
+        heading = 250;
+        t.status(1);
+        t.nextTurn("Destination", RIGHT, DESTINATION, -1, 0);
+        t.nextTurnDistance(30, 3, 30, METERS);
+        t.nextTurnDistance(30, 3, 30, METERS | TRIP);
+        calls();
+        t.end();
+        h.advance(10000);
+        g = calls();
+        check("connection end: the blank, no arrival screen or compass: " + g, g.contains("tbt 0 0 0.0 0.0 -1") && !g.contains("tbt 3 ") && !g.contains("tbt 8 "));
+        // without standard turns (the icons): as before
+        c = new Cluster();
+        AaTurns i = new AaTurns(new android.content.Context(), c, h);
+        i.car = side();
+        i.status(1);
+        i.nextTurn("Destination", RIGHT, DESTINATION, -1, 0);
+        i.nextTurnDistance(30, 3, 30, METERS);
+        i.nextTurnDistance(30, 3, 30, METERS | TRIP);
+        calls();
+        i.status(2);
+        h.advance(10000);
+        g = calls();
+        check("standard turns off: the blank only: " + g, !g.contains("tbt 3 ") && !g.contains("tbt 8 "));
+        heading = -1;
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** a missed turn crept away from: the near view is decided afresh, not held at its last bar (6 Dec log) */
+    static void awayFromTurn() {
+        final int RIGHT = 2, TURN = 4, METERS = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 15f;
+        bars.clear();
+        AaTurns t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        int[] logged = { 34, 29, 28, 67, 62, 56, 48, 44, 42, 43, 45, 47, 50, 52, 56, 60, 58, 49, 41, 116 };
+        StringBuilder shown = new StringBuilder();
+        for (int m : logged) {
+            h.advance(1000);
+            t.nextTurnDistance(m, 10, m, METERS);
+            String g = calls();
+            int at = g.lastIndexOf("tbt 13 0 90.0 ");
+            shown.append(at < 0 ? "-" : g.substring(at + 14, g.indexOf('.', at + 14))).append(' ');
+        }
+        String s = shown.toString().trim();
+        check("near view decided afresh when the distance rises 20 m above its lowest (28 -> 67, 42 -> 116), held within it: " + s,
+                s.equals("30 30 30 70 60 60 50 40 40 40 40 40 40 40 40 40 40 40 40 120"));
+        check("and the bar with it (trap levels sent): " + bars, bars.contains(20) && bars.size() >= 3 && bars.get(bars.size() - 1) > 20);
+        kmh = 5f;
+        c = new Cluster();
+        t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        int[] still = { 114, 115, 116, 117, 117, 118, 118, 119, 119, 120, 119, 118 };
+        shown.setLength(0);
+        for (int m : still) {
+            h.advance(1000);
+            t.nextTurnDistance(m, 10, m, METERS);
+            String g = calls();
+            int at = g.lastIndexOf("tbt 13 0 90.0 ");
+            shown.append(at < 0 ? "-" : g.substring(at + 14, g.indexOf('.', at + 14))).append(' ');
+        }
+        check("standing at a light (GPS drift +6 m, logged): held: " + shown, shown.toString().trim().equals("110 110 110 110 110 110 110 110 110 110 110 110"));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** the bar's level for the car navigation's trap frame (TrapBar): on change, again every 2 s, 0 at the end */
+    static void trapBar() {
+        final int RIGHT = 2, TURN = 4, METERS = 1;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 72f;
+        bars.clear();
+        AaTurns t = own(h, true);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(900, 45, 900, METERS);
+        check("far: no bar sent (none was on): " + bars, bars.isEmpty());
+        t.nextTurnDistance(300, 15, 300, METERS);
+        check("near: its level (100) to the trap frame: " + bars, bars.equals(java.util.Arrays.asList(100)));
+        kmh = 0f;   // stopped at a light: no glide in between
+        h.advance(1000);
+        t.nextTurnDistance(280, 14, 280, METERS);
+        check("the same level within 2 s: not again: " + bars, bars.equals(java.util.Arrays.asList(100)));
+        h.advance(1100);
+        t.nextTurnDistance(271, 13, 271, METERS);
+        check("the same level 2 s on: again (the navigation's side lets a level go after 5 s): " + bars, bars.equals(java.util.Arrays.asList(100, 100)));
+        t.nextTurnDistance(150, 8, 150, METERS);
+        check("a new level at once (150 of 300 m: 50): " + bars, bars.get(bars.size() - 1) == 50);
+        t.status(2);
+        check("route over: 0: " + bars, bars.get(bars.size() - 1) == 0);
+        bars.clear();
+        c = new Cluster();
+        AaTurns a = new AaTurns(new android.content.Context(), c, new Handler());
+        a.standardTurns = true;
+        a.car = side();
+        a.status(1);
+        a.nextTurn("01" + "02030000", 0, 34, 0, 0);   // its lane (right), so the TURN needn't wait for lanes
+        a.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        a.nextTurnDistance(440, 30, 440, METERS);
+        check("AR HUD: standard()'s own bar (90) goes to the trap frame too: " + bars, bars.equals(java.util.Arrays.asList(90)));
+        bars.clear();
+        AaTurns i = new AaTurns(new android.content.Context(), c, new Handler());
+        i.car = side();
+        i.status(1);
+        i.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        i.nextTurnDistance(100, 10, 100, METERS);
+        check("standard turns off (the icons): never a bar: " + bars, bars.isEmpty());
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /**
+     * Lanes from the navigation message with every arrow (LaneFrame), from 25 s ahead, with
+     * the distance beside them (remain). The frames are the ones a Creta Electric's cluster
+     * drew in parked tests.
+     */
+    static void lanes() {
+        final int RIGHT = 2, LEFT = 1, TURN = 4, METERS = 1, S = 1, L = 4, R = 5;
+        String frame = Cluster.hex(LaneFrame.of(new int[][][] { { { L }, { S, L }, { S }, { R } }, { { 1 }, { 1, 0 }, { 0 }, { 0 } } }));
+        check("lane frame: left (white: two lanes recommended), straight+left as one arrow (0x09 0x0c, straight white, left grey),"
+                + " straight and right grey: " + frame,
+                frame.equals("f10400010d0303" + "00000000" + "0000000000000000" + "070000" + "090c00" + "010000" + "03"));
+        String one = Cluster.hex(LaneFrame.of(new int[][][] { { { L }, { S } }, { { 1 }, { 0 } } }));
+        check("one lane recommended: blue (2): " + one, one.startsWith("f1020002"));
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 72f;
+        AaTurns t = own(h, true);
+        t.nextTurn(Dumps.step(7, "Oak Ave", new int[] { L, 1 }, new int[] { S, 1, L, 0 }, new int[] { S, 0 }, new int[] { R, 0 }), 0, 33, 0, 0);
+        t.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
+        t.nextTurnDistance(900, 45, 900, METERS);
+        String g = calls();
+        check("lanes 900 m out at 72 km/h: held back (they show from 25 s ahead: 500 m): " + g, !g.contains("lanes") && !g.contains("remain"));
+        t.nextTurnDistance(520, 26, 520, METERS);
+        g = calls();
+        check("500 m (Maps' step): the lanes with the turn's distance beside them: " + g,
+                g.endsWith("lanes " + frame + ", remain 500 0 0 0]"));
+        t.nextTurnDistance(451, 23, 451, METERS);
+        g = calls();
+        check("450 m: the distance beside them follows, the lanes aren't resent: " + g, g.contains("remain 450 0 0 0") && !g.contains("lanes"));
+        kmh = 18f;
+        h.advance(2000);
+        t.nextTurnDistance(380, 40, 380, METERS);
+        g = calls();
+        check("slower (the window would be 200 m): they stay for the step: " + g, g.contains("remain 400 0 0 0") && !g.contains("lanes"));
+        t.nextTurn(Dumps.step(8, "Elm St"), 0, 33, 0, 0);
+        g = calls();
+        check("the next step's message, without lanes: the strip and its distance go at once: " + g,
+                g.equals("[lanes f1, remain 65535 15 15 0]"));
+        kmh = 72f;
+        h.advance(2000);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(1500, 80, 1500, METERS);
+        t.nextTurn(Dumps.step(8, "Elm St", new int[] { S, 0 }, new int[] { R, 1 }), 0, 33, 0, 0);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(1200, 60, 1200, METERS);
+        g = calls();
+        check("lanes 1.2 km out (km): never, whatever the speed: " + g, !g.contains("lanes f102"));
+        t.nextTurnDistance(300, 15, 300, METERS);
+        g = calls();
+        check("300 m: on, 300 beside them: " + g, g.contains("lanes f102") && g.contains("remain 300 0 0 0"));
+        t.status(2);
+        g = calls();
+        check("guidance over: the strip and the distance beside it cleared: " + g, g.contains("lanes f1,") && g.contains("remain 65535 15 15 0"));
+        check("remainOf: 999 m, 1000 m as 1.0 km, 2.3 km, 25 km (no tenths from 10), 0.3 mi, 450 ft",
+                java.util.Arrays.toString(AaTurns.remainOf(999, Cluster.UNIT_M)).equals("[999, 0, 0, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(1000, Cluster.UNIT_M)).equals("[1, 1, 0, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(2.3f, Cluster.UNIT_KM)).equals("[2, 1, 3, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(25f, Cluster.UNIT_KM)).equals("[25, 1, 15, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(0.3f, Cluster.UNIT_MI)).equals("[0, 2, 3, 0]")
+                        && java.util.Arrays.toString(AaTurns.remainOf(450f, Cluster.UNIT_FT)).equals("[450, 3, 0, 0]"));
+        check("lanesSpan: 72 km/h 500, 18 km/h 200, 200 km/h 1000, none 500",
+                AaTurns.lanesSpan(72f) == 500 && AaTurns.lanesSpan(18f) == 200 && AaTurns.lanesSpan(200f) == 1000
+                        && AaTurns.lanesSpan(Float.NaN) == 500);
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    static void own(String what, int ev, int side, int icon, int dir, String want) {
+        int[] r = AaTurns.ownNear(ev, side, icon, dir);
+        String got = r == null ? "none" : r[0] + " " + r[1];
+        check("no AR HUD near view: " + what + (got.equals(want) ? "" : " (got " + got + ")"), got.equals(want));
+    }
+
+    /** the road line: only when it changes (and every 10 s); Maps' roundabout line without "At the roundabout, " */
+    static void roadLine() {
+        c = new Cluster();
+        Handler h = new Handler();
+        AaTurns t = new AaTurns(new android.content.Context(), c, h);
+        t.status(1);
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("roundabout line: \"Take the 2nd exit\": " + c.calls, c.calls.get(0).equals("road [Take the 2nd exit]"));
+        c.calls.clear();
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("the same line again within 10 s: not resent: " + c.calls, !c.calls.toString().contains("road"));
+        h.advance(10000);
+        c.calls.clear();
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("after 10 s: sent again: " + c.calls, c.calls.toString().contains("road [Take the 2nd exit]"));
+        check("roadText: other text, the prefix alone, another case",
+                "Main St".equals(AaTurns.roadText("Main St")) && "At the roundabout, ".equals(AaTurns.roadText("At the roundabout, "))
+                        && "Exit onto Main St".equals(AaTurns.roadText("at the roundabout, exit onto Main St")) && AaTurns.roadText(null) == null);
+        t.status(2);
+        c.calls.clear();
+        t.status(1);
+        t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
+        check("a new route sends it again: " + c.calls, c.calls.toString().contains("road [Take the 2nd exit]"));
     }
 
     /**
@@ -520,11 +1093,13 @@ public final class AaTurnsTest {
         t.nextTurn("Main St", RIGHT, TURN, -1, 0);
         t.nextTurnDistance(790, 59, 790, METERS);
         expect("the same turn again, and its distance: the HUD list keeps the next turn (not resent without it)",
-                "road [Main St]", "tbt 67 65535 90.0 800.0 0 0 0 32 0", "2c 0 0 800 0 0 0 0 0 0",
+                "tbt 67 65535 90.0 800.0 0 0 0 32 0", "2c 0 0 800 0 0 0 0 0 0",
                 "tbt 67 65535 90.0 790.0 0 0 0 32 0", "2c 0 0 790 0 0 0 0 0 0");
         t.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
-        expect("a new turn: the old next turn goes from the HUD list", "road [Oak Ave]",
-                "tbt 70 65535 270.0 790.0 0 0 0 32 0", "hud f201460000" + utf16("Oak Ave"), "2c 0 0 790 0 0 0 0 0 0");
+        expect("a new turn: its road; its frame waits for its own distance (not the last turn's 790 m)", "road [Oak Ave]");
+        t.nextTurnDistance(1200, 90, 1200, METERS);
+        expect("a new turn: the old next turn goes from the HUD list",
+                "tbt 70 65535 270.0 1.2 0 0 1 32 0", "hud f201460000" + utf16("Oak Ave"), "2c 1 2 1 0 0 0 0 0 0");
         Car.unit = Car.DISTANCE_MILES;
     }
 }

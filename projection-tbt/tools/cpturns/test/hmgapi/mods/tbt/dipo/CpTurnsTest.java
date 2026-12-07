@@ -133,11 +133,11 @@ public final class CpTurnsTest {
         t.routeGuidance(msg(0, U16, i(1)));
         expect("Google departure clears prior HUD turn and sends non-directional NO_INFO",
                 "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2",
-                "road [Test Road]", "tbt 1 0 0.0 100.0 0 0 0 0 0", "2c 0 0 100 0 0 0 0 0 0");
+                "tbt 1 0 0.0 100.0 0 0 0 0 0", "2c 0 0 100 0 0 0 0 0 0");
         t.maneuver(msg(0, U16, i(1), 1, U16, i(0), 3, ENUM, i(2)));
         t.routeGuidance(msg(0, U16, i(1)));
         expect("Google right without angle reaches cluster and HUD after departure",
-                "road [Test Road]", "tbt 67 0 0.0 100.0 0 0 0 0 0",
+                "tbt 67 0 0.0 100.0 0 0 0 0 0",
                 "hud f201430000" + utf16("Test Road"), "2c 0 0 100 0 0 0 0 0 0");
         t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
         expect("India route stop still clears HUD", "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2");
@@ -171,7 +171,7 @@ public final class CpTurnsTest {
 
         t.routeGuidance(msg(0, U16, i(1), 11, STR, s("0.1")));
         expect("partial update (distance only): same HUD list not resent",
-                "road [Main St]", "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 3.1 0 2 22 13 1 1 0.0 -1 0",
+                "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 3.1 0 2 22 13 1 1 0.0 -1 0",
                 "list {1 70 0 [Oak Ave] [] " + (800 / 1609f) + " 2} {2 72 0 [Pine St] [] " + (2000 / 1609f) + " 2}");
 
         Iap2NotiMsg lanes = new Iap2NotiMsg();
@@ -182,38 +182,43 @@ public final class CpTurnsTest {
         t.lanes(lanes);
         StringBuilder z = new StringBuilder();
         for (int k = 0; k < 14; k++) z.append("00");
-        expect("lanes: straight; right + slight right highlighted", "lanes f102000102" + z + "0100000302");
+        expect("lanes, every arrow (LaneFrame): straight grey; right + slight right as one arrow, right (highlighted, the one"
+                + " recommended lane) blue, slight right grey",
+                "lanes " + Cluster.hex(hmgapi.mods.tbt.LaneFrame.frame(new int[][] { { 1 }, { 5, 3 } }, new boolean[][] { { false }, { true, false } })));
+        check("...that frame: two lanes, status 3 and 0b1011 (slight right grey, right blue), arrows 01 and 21 18",
+                Cluster.hex(hmgapi.mods.tbt.LaneFrame.frame(new int[][] { { 1 }, { 5, 3 } }, new boolean[][] { { false }, { true, false } }))
+                        .equals("f10200030b" + z + "0100002118"));
 
         Car.unit = Car.DISTANCE_KM;
         t.routeGuidance(msg(0, U16, i(1), 7, U32, i(800), 11, STR, s("1.5"), 12, ENUM, i(KM)));
         expect("km: turn in the phone's km, trip in m (owner's km, under 1 km), turns ahead in m/km",
-                "road [Main St]", "tbt 67 0 0.0 1.5 0 0 1 0 0", "2c 1 5 1 0 0 0 0 0 0", "sub 800.0 0 0 22 13 1 1 0.0 -1 0",
+                "tbt 67 0 0.0 1.5 0 0 1 0 0", "2c 1 5 1 0 0 0 0 0 0", "sub 800.0 0 0 22 13 1 1 0.0 -1 0",
                 "list {1 70 0 [Oak Ave] [] 800.0 0} {2 72 0 [Pine St] [] 2.0 1}");
         Car.unit = Car.DISTANCE_MILES;
 
         t.maneuver(msg(0, U16, i(1), 1, U16, i(0), 5, U32, i(250)));
         t.routeGuidance(msg(0, U16, i(1), 11, STR, s("0.1"), 12, ENUM, i(MILES)));
         expect("maneuver update without optional angle retains its explicit right-turn direction",
-                "road [Main St]", "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 0.4 0 2 22 13 1 1 0.0 -1 0",
+                "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 0.4 0 2 22 13 1 1 0.0 -1 0",
                 "list {1 70 0 [Oak Ave] [] " + (800 / 1609f) + " 2} {2 72 0 [Pine St] [] " + (2000 / 1609f) + " 2}");
         t.maneuver(maneuver(0, RIGHT, 0, 0, 90, "Main St", 250));
 
         t.routeGuidance(msg(0, U16, i(1), 7, U32, i(100), 6, U64, l(0), 5, U64, l(0)));
         expect("trip under 161 m with miles: feet; no arrival time",
-                "road [Main St]", "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 328.0 0 3 -1 -1 -1 -1 0.0 -1 0",
+                "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 328.0 0 3 -1 -1 -1 -1 0.0 -1 0",
                 "list {1 70 0 [Oak Ave] [] " + (800 / 1609f) + " 2} {2 72 0 [Pine St] [] " + (2000 / 1609f) + " 2}");
 
         t.routeGuidance(msg(0, U16, i(1), 7, U32, i(0), 6, U64, l(600)));
         Calendar in10 = Calendar.getInstance();
         in10.add(Calendar.SECOND, 600);
         expect("arrival from the time remaining (no distance)",
-                "road [Main St]", "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0",
+                "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0",
                 "sub 0.0 -1 0 " + in10.get(Calendar.HOUR_OF_DAY) + " " + in10.get(Calendar.MINUTE) + " 1 1 0.0 -1 0",
                 "list {1 70 0 [Oak Ave] [] " + (800 / 1609f) + " 2} {2 72 0 [Pine St] [] " + (2000 / 1609f) + " 2}");
 
         t.routeGuidance(msg(0, U16, i(1), 6, U64, l(0), 5, U64, l(600000000L)));
         expect("arrival as seconds since 2001 (Apple's epoch): 2020-01-06 10:40",
-                "road [Main St]", "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 0.0 -1 0 10 40 1 1 0.0 -1 0",
+                "tbt 67 0 0.0 0.1 0 0 2 0 0", "2c 2 1 0 0 0 0 0 0 0", "sub 0.0 -1 0 10 40 1 1 0.0 -1 0",
                 "list {1 70 0 [Oak Ave] [] " + (800 / 1609f) + " 2} {2 72 0 [Pine St] [] " + (2000 / 1609f) + " 2}");
 
         t.routeGuidance(msg(0, U16, i(1), 19, STR, s("Waze"), 5, U64, l(0)));
@@ -228,7 +233,7 @@ public final class CpTurnsTest {
                 "2c 3 0 300 0 0 0 0 0 0");
 
         t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(2)));
-        expect("arrived (state 2): icon 3, no HUD list for it", "road [Home Rd]", "tbt 3 0 0.0 300.0 0 0 3 0 0", "2c 3 0 300 0 0 0 0 0 0");
+        expect("arrived (state 2): icon 3, no HUD list for it", "tbt 3 0 0.0 300.0 0 0 3 0 0", "2c 3 0 300 0 0 0 0 0 0");
 
         t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
         expect("state 0: HUD cleared", "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2");
@@ -254,7 +259,7 @@ public final class CpTurnsTest {
         t.routeGuidance(msg(1, ENUM, i(1), 11, STR, s("0.4"), 13, U16, i(0)));
         expect("no component ids: every known component gets it",
                 "road [Any Rd]", "tbt 65 0 0.0 0.4 0 0 2 0 0", "hud f201410000" + utf16("Any Rd"), "2c 2 4 0 0 0 0 0 0 0",
-                "road [Any Rd]", "tbt 65 0 0.0 0.4 0 0 2 0 0", "2c 2 4 0 0 0 0 0 0 0");
+                "tbt 65 0 0.0 0.4 0 0 2 0 0", "2c 2 4 0 0 0 0 0 0 0");
 
         t.routeGuidance(msg(0, U16, i(0), 1, ENUM, i(1), 11, STR, s("0.4"), 13, U16, i(0)));
         expect("component 0's first update: DiPO starts it empty (state 0), so the HUD is cleared",
@@ -274,6 +279,12 @@ public final class CpTurnsTest {
         evergreenFixes();
         sideStreets();
         iconFallbacks();
+        noArHud();
+        trapBar();
+        noDistance();
+        roadLine();
+        lanesWindow();
+        endOfGuidance();
         System.exit(fail);
     }
 
@@ -292,10 +303,10 @@ public final class CpTurnsTest {
                 "hud f201430000" + utf16("Main St"), "2c 2 5 0 0 0 0 0 0 0");
         t.routeGuidance(msg(0, U16, i(1), 10, U32, i(100)));
         expect("item 10 (100 m) and no item 11: the route's meters, in feet under 161 m",
-                "road [Main St]", "tbt 67 0 0.0 " + (100 * 3.28084f) + " 0 0 3 0 0", "2c 3 0 328 0 0 0 0 0 0");
+                "tbt 67 0 0.0 " + (100 * 3.28084f) + " 0 0 3 0 0", "2c 3 0 328 0 0 0 0 0 0");
         t.routeGuidance(msg(0, U16, i(1), 10, U32, i(90), 11, STR, s("300"), 12, ENUM, i(4)));
         expect("item 11 again: the phone's own figure and units, as before",
-                "road [Main St]", "tbt 67 0 0.0 300.0 0 0 3 0 0", "2c 3 0 300 0 0 0 0 0 0");
+                "tbt 67 0 0.0 300.0 0 0 3 0 0", "2c 3 0 300 0 0 0 0 0 0");
 
         Car.unit = Car.DISTANCE_KM;
         c = new Cluster();
@@ -306,10 +317,10 @@ public final class CpTurnsTest {
                 "road [Oak Ave]");
         t.routeGuidance(msg(0, U16, i(1), 10, U32, i(1500)));
         expect("then item 10 (1500 m) with the owner's km: 1.5 km",
-                "road [Oak Ave]", "tbt 70 0 0.0 1.5 0 0 1 0 0", "hud f201460000" + utf16("Oak Ave"), "2c 1 5 1 0 0 0 0 0 0");
+                "tbt 70 0 0.0 1.5 0 0 1 0 0", "hud f201460000" + utf16("Oak Ave"), "2c 1 5 1 0 0 0 0 0 0");
         t.routeGuidance(msg(0, U16, i(1), 10, U32, i(400), 11, STR, s("abc")));
         expect("item 11 not a number: the route's meters (400 m), not 0",
-                "road [Oak Ave]", "tbt 70 0 0.0 400.0 0 0 0 0 0", "2c 0 0 400 0 0 0 0 0 0");
+                "tbt 70 0 0.0 400.0 0 0 0 0 0", "2c 0 0 400 0 0 0 0 0 0");
         Car.unit = Car.DISTANCE_MILES;
 
         // standard turns: only item 10 counts as the distance to the maneuver
@@ -391,13 +402,13 @@ public final class CpTurnsTest {
         expect("next maneuver has no icon (on-ramp at a roundabout): the previous turn and the HUD are cleared",
                 "road [Ramp]", "tbt 0 0 0.0 0.0 -1 0 0 0 -1", "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2");
         t.routeGuidance(msg(0, U16, i(1), 11, STR, s("0.9")));
-        expect("cleared once, not on every update", "road [Ramp]");
+        expect("cleared once, not on every update (the road line only when it changes)");
         t.maneuver(maneuver(2, 19, 0, 1, -180, "Loop", 300));
         t.routeGuidance(msg(0, U16, i(1), 11, STR, s("300"), 12, ENUM, i(4), 13, U16, i(2)));
         c.calls.clear();
         t.maneuver(msg(0, U16, i(1), 1, U16, i(2), 5, U32, i(250)));
         t.routeGuidance(msg(0, U16, i(1), 11, STR, s("250")));
-        expect("the same maneuver losing its icon (no exit angle in this update) keeps what it showed", "road [Loop]");
+        expect("the same maneuver losing its icon (no exit angle in this update) keeps what it showed");
 
         t.maneuver(maneuver(3, 8, 0, 0, 0, "Exit 12", 1600));
         c.calls.clear();
@@ -528,10 +539,10 @@ public final class CpTurnsTest {
                 "hud f201430000" + utf16("Test Road"), "2c 0 0 900 0 0 0 0 0 0");
         t.routeGuidance(msg(0, U16, i(1), 10, U32, i(300), 11, STR, s("300")));
         expect("standard turns: 300 m out it's TURN 90 with the bar at 60; the HUD list keeps the icon",
-                "road [Test Road]", "tbt 13 0 90.0 300.0 0 0 0 60 0", "2c 0 0 300 0 0 0 0 0 0");
+                "tbt 13 0 90.0 300.0 0 0 0 60 0", "2c 0 0 300 0 0 0 0 0 0");
         t.routeGuidance(msg(0, U16, i(1), 10, U32, i(5), 11, STR, s("5")));
         expect("standard turns: 5 m out the bar is 10 at least",
-                "road [Test Road]", "tbt 13 0 90.0 5.0 0 0 0 10 0", "2c 0 0 5 0 0 0 0 0 0");
+                "tbt 13 0 90.0 5.0 0 0 0 10 0", "2c 0 0 5 0 0 0 0 0 0");
         check("standard turns: off by default", !new CpTurns(new android.content.Context(), new Cluster(), null).standardTurns);
 
         // type, side, junction, exit, icon, meters -> {type, direction, bar}
@@ -563,6 +574,317 @@ public final class CpTurnsTest {
         check("roundaboutDir: the clockwise set (+96), and -1 for 103, 106 and turn icons",
                 CpTurns.roundaboutDir(195) == 90 && CpTurns.roundaboutDir(103) == -1 && CpTurns.roundaboutDir(106) == -1
                         && CpTurns.roundaboutDir(67) == -1);
+    }
+
+    // ---- the Android Auto behaviours, mirrored (the shared classes in hmgapi.mods.tbt)
+
+    static float kmh = Float.NaN;
+    static int heading = -1;
+    static final java.util.List<Integer> bars = new java.util.ArrayList<Integer>();
+
+    /** the car's side as CarLink gives it in DiPO (only the host test implements it; the part never does, issue #6) */
+    static hmgapi.mods.tbt.CarSide side() {
+        return new hmgapi.mods.tbt.CarSide() {
+            @Override
+            public float speedKmh() {
+                return kmh;
+            }
+
+            @Override
+            public void bar(int level) {
+                bars.add(level);
+            }
+
+            @Override
+            public void remainDis(int distance, int unit, int decimal, int junction) {
+                c.calls.add("remain " + distance + " " + unit + " " + decimal + " " + junction);
+            }
+
+            @Override
+            public int heading() {
+                return heading;
+            }
+
+            @Override
+            public void arrivalHold(long ms) {
+                c.calls.add("hold " + ms);
+            }
+        };
+    }
+
+    /** CpTurns as Dipo makes it, standard turns on; arHud as ArHud said */
+    static CpTurns cp(boolean arHud, android.os.Handler h) {
+        c = new Cluster();
+        CpTurns t = new CpTurns(new android.content.Context(), c, null);
+        t.standardTurns = true;
+        t.arHud = arHud;
+        t.car = side();
+        t.handler = h;
+        return t;
+    }
+
+    /** a route update for component 1: state 1, meters to the maneuver (item 10), the phone's figure in meters (item 11), list */
+    static Iap2NotiMsg at(int meters, int... list) {
+        Iap2NotiMsg m = msg(0, U16, i(1), 1, ENUM, i(1), 10, U32, i(meters), 11, STR, s(String.valueOf(meters)), 12, ENUM, i(2));
+        if (list.length > 0) m.getItemGroup().add(13, U16, list);
+        return m;
+    }
+
+    static String tbt() {
+        String last = null;
+        for (String x : c.calls) if (x.startsWith("tbt ")) last = x;
+        c.calls.clear();
+        if (System.getenv("CPDEBUG") != null) System.out.println("      tbt: " + last);
+        return last;
+    }
+
+    /** without an AR HUD: the near view as AaTurns' (speed-timed, latched, the car's near views); with one, upstream's */
+    static void noArHud() {
+        Car.unit = Car.DISTANCE_KM;
+        android.os.Handler h = new android.os.Handler();
+        kmh = 72f;
+        CpTurns t = cp(false, h);
+        t.maneuver(maneuver(0, 2, 0, 0, 90, "Oak Ave", 900));
+        t.routeGuidance(at(900, 0));
+        check("no AR HUD: 900 m at 72 km/h: the card, the bar off (-1)", "tbt 67 0 0.0 900.0 0 0 0 0 -1".equals(tbt()));
+        t.routeGuidance(at(450));
+        check("450 m: still the card (AR HUD cars: near from 457 m)", "tbt 67 0 0.0 450.0 0 0 0 0 -1".equals(tbt()));
+        t.routeGuidance(at(300));
+        check("300 m (15 s at 72 km/h): TURN 90, the bar full over the view", "tbt 13 0 90.0 300.0 0 0 0 100 0".equals(tbt()));
+        kmh = 10f;
+        t.routeGuidance(at(150));
+        check("slowing (the window would be 150 m): stays near, bar stretched over 300 m (150 m: 50)",
+                "tbt 13 0 90.0 150.0 0 0 0 50 0".equals(tbt()));
+        t.routeGuidance(at(171));
+        check("a 21 m rise above its lowest (150): decided afresh: at 10 km/h the view starts at 150 m, so the card",
+                "tbt 67 0 0.0 171.0 0 0 0 0 -1".equals(tbt()));
+        t.routeGuidance(at(140));
+        check("back within 150 m: near again", "tbt 13 0 90.0 140.0 0 0 0 100 0".equals(tbt()));
+
+        kmh = Float.NaN;
+        t = cp(false, h);
+        t.maneuver(maneuver(0, 2, 0, 0, 90, "Oak Ave", 900));
+        t.routeGuidance(at(310, 0));
+        check("no speed: the card at 310 m", tbt().startsWith("tbt 67 "));
+        t.routeGuidance(at(300));
+        check("no speed: the fixed 300 m", tbt().startsWith("tbt 13 0 90.0 300.0 "));
+
+        kmh = 72f;
+        int[][] cases = {
+            // type, side, junction, exit, icon in, near type, near dir
+            { 14, 0, 0, 0, 19, 0 },     // keep right: take-the-branch right
+            { 52, 0, 0, 0, 20, 0 },     // change highway left
+            { 23, 0, 0, 0, 17, 0 },     // highway off-ramp right
+            { 22, 0, 0, 0, 18, 0 },     // highway off-ramp left
+            { 4, 1, 0, 0, 31, 90 },     // U-turn, left-hand traffic
+            { 2, 1, 1, 90, 33, 90 },    // roundabout right exit, left-hand traffic: clockwise
+            { 49, 0, 0, -45, 13, 315 }, // slight left
+        };
+        for (int[] k : cases) {
+            t = cp(false, h);
+            t.maneuver(maneuver(0, k[0], k[1], k[2], k[3], "R", 900));
+            t.routeGuidance(at(100, 0));
+            String g = tbt();
+            check("no AR HUD near view: type " + k[0] + " side " + k[1] + " -> " + k[4] + " at " + k[5] + ": " + g,
+                    g != null && g.startsWith("tbt " + k[4] + " 0 " + (float) k[5] + " 100.0 "));
+        }
+        t = cp(false, h);
+        t.maneuver(maneuver(0, 3, 0, 0, 0, "R", 900));
+        t.routeGuidance(at(100, 0));
+        check("no AR HUD: straight keeps the card, bar off", "tbt 65 0 0.0 100.0 0 0 0 0 -1".equals(tbt()));
+        t = cp(false, h);
+        t.maneuver(maneuver(0, 12, 0, 0, 0, "Home", 900));
+        t.routeGuidance(at(100, 0));
+        check("no AR HUD: a destination as standard() (its icon)", tbt().startsWith("tbt 112 0 0.0 100.0 0 0 0 0 -1"));
+
+        t = cp(true, h);
+        t.maneuver(maneuver(0, 14, 0, 0, 0, "R", 900));
+        t.routeGuidance(at(440, 0));
+        check("AR HUD (or not known): upstream's: 440 m in the 457 m window, keep right is FORK_2 25 at 90, bar 90",
+                "tbt 25 0 90.0 440.0 0 0 0 90 0".equals(tbt()));
+        Car.unit = Car.DISTANCE_MILES;
+        kmh = Float.NaN;
+    }
+
+    /** the bar's level to the car navigation's trap frame (TrapBar): on change, every 2 s while on, 0 at the end */
+    static void trapBar() {
+        Car.unit = Car.DISTANCE_KM;
+        android.os.Handler h = new android.os.Handler();
+        kmh = 72f;
+        bars.clear();
+        CpTurns t = cp(false, h);
+        t.maneuver(maneuver(0, 2, 0, 0, 90, "Oak Ave", 900));
+        t.routeGuidance(at(900, 0));
+        check("far: no level sent (none was on): " + bars, bars.isEmpty());
+        t.routeGuidance(at(300));
+        check("near: 100: " + bars, bars.equals(java.util.Arrays.asList(100)));
+        h.advance(1000);
+        t.routeGuidance(at(290));
+        check("same level within 2 s: not again: " + bars, bars.size() == 1);
+        h.advance(1100);
+        t.routeGuidance(at(285));
+        check("2 s on: again: " + bars, bars.equals(java.util.Arrays.asList(100, 100)));
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
+        check("route over: 0: " + bars, bars.get(bars.size() - 1) == 0);
+        bars.clear();
+        t = cp(true, h);
+        t.maneuver(maneuver(0, 2, 0, 0, 90, "Oak Ave", 900));
+        t.routeGuidance(at(440, 0));
+        check("AR HUD: standard()'s bar (90) goes to the trap frame too: " + bars, bars.equals(java.util.Arrays.asList(90)));
+        bars.clear();
+        t.standardTurns = false;
+        t.routeGuidance(at(100));
+        check("standard turns off (the icons): 0 once, nothing after: " + bars, bars.equals(java.util.Arrays.asList(0)));
+        Car.unit = Car.DISTANCE_MILES;
+        kmh = Float.NaN;
+    }
+
+    /** no "0" card for a step without a distance; a new maneuver doesn't take the last one's figure */
+    static void noDistance() {
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        CpTurns t = new CpTurns(new android.content.Context(), c, null);
+        t.maneuver(maneuver(0, 11, 0, 0, 0, "Start Rd", 0));
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 11, STR, s("0"), 12, ENUM, i(2), 13, U16, i(0)));
+        check("start of route with \"0\": no turn frame", tbt() == null);
+        t.maneuver(maneuver(1, 2, 0, 0, 90, "Oak Ave", 400));
+        t.routeGuidance(msg(0, U16, i(1), 10, U32, i(0), 11, STR, s("0"), 13, U16, i(1)));
+        check("the first turn with 0 (the start's): not shown", tbt() == null);
+        t.routeGuidance(msg(0, U16, i(1), 10, U32, i(380), 11, STR, s("380")));
+        check("then its own distance: shown", "tbt 67 0 0.0 380.0 0 0 0 0 0".equals(tbt()));
+        t.routeGuidance(msg(0, U16, i(1), 10, U32, i(0), 11, STR, s("0")));
+        check("a later 0 (at the turn): shown, it's real", "tbt 67 0 0.0 0.0 0 0 0 0 0".equals(tbt()));
+        t.maneuver(maneuver(2, 1, 0, 0, -90, "Elm St", 700));
+        t.routeGuidance(msg(0, U16, i(1), 13, U16, i(2)));
+        String g = tbt();
+        check("the list moves on with no new figure (item 11): the new turn's own 700 m, not the old 0: " + g,
+                "tbt 70 0 0.0 700.0 0 0 0 0 0".equals(g));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** the road line only when it changes, again every 10 s (RoadLine) */
+    static void roadLine() {
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        CpTurns t = new CpTurns(new android.content.Context(), c, null);
+        t.maneuver(maneuver(0, 2, 0, 0, 90, "Oak Ave", 900));
+        t.routeGuidance(at(900, 0));
+        check("first: the road line", c.calls.contains("road [Oak Ave]"));
+        c.calls.clear();
+        t.routeGuidance(at(800));
+        check("unchanged: not resent", !c.calls.toString().contains("road"));
+        android.os.SystemClock.now += 10000;
+        t.routeGuidance(at(700));
+        check("10 s on: again", c.calls.contains("road [Oak Ave]"));
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    static Iap2NotiMsg laneMsg(int[]... lanes) {
+        Iap2NotiMsg m = new Iap2NotiMsg();
+        Iap2NotiMsg.Iap2ObjGroup[] g = new Iap2NotiMsg.Iap2ObjGroup[lanes.length / 2];
+        for (int k = 0; k < g.length; k++) {
+            g[k] = m.new Iap2ObjGroup();
+            g[k].add(2, U16, lanes[2 * k]);
+            if (lanes[2 * k + 1].length > 0) g[k].add(3, U16, lanes[2 * k + 1]);
+        }
+        m.getItemGroup().add(0, U16, i(1)).add(2, GROUPS, g);
+        return m;
+    }
+
+    /** lanes from 25 s ahead at the car's speed, with the distance beside them (LaneWindow, updateRemainDis) */
+    static void lanesWindow() {
+        Car.unit = Car.DISTANCE_KM;
+        android.os.Handler h = new android.os.Handler();
+        kmh = 72f;
+        CpTurns t = cp(true, h);
+        t.standardTurns = false;   // every car, whatever the setting
+        t.maneuver(maneuver(0, 1, 0, 0, -90, "Oak Ave", 900));
+        t.routeGuidance(at(900, 0));
+        c.calls.clear();
+        t.lanes(laneMsg(i(-90), i(-90), i(0), i()));
+        check("lanes 900 m out at 72 km/h: held back (25 s: 500 m): " + c.calls, c.calls.isEmpty());
+        t.routeGuidance(at(500));
+        String g = c.calls.toString();
+        check("500 m: the lanes, with 500 beside them: " + g, g.contains("lanes f102") && g.endsWith("remain 500 0 0 0]"));
+        c.calls.clear();
+        t.routeGuidance(at(450));
+        g = c.calls.toString();
+        check("450 m: the distance beside them follows, the lanes aren't resent: " + g, g.contains("remain 450 0 0 0") && !g.contains("lanes"));
+        t.maneuver(maneuver(1, 2, 0, 0, 90, "Elm St", 1500));
+        c.calls.clear();
+        t.routeGuidance(msg(0, U16, i(1), 10, U32, i(1500), 11, STR, s("1.5"), 12, ENUM, i(0), 13, U16, i(1)));
+        g = c.calls.toString();
+        check("the next maneuver 1.5 km out (km): the strip and its distance go: " + g, g.contains("lanes f1,") && g.contains("remain 65535 15 15 0"));
+        c = new Cluster();
+        t = new CpTurns(new android.content.Context(), c, null);
+        t.maneuver(maneuver(0, 1, 0, 0, -90, "Oak Ave", 900));
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 11, STR, s("0.5"), 12, ENUM, i(1), 13, U16, i(0)));
+        c.calls.clear();
+        t.lanes(laneMsg(i(-90), i(-90)));
+        check("no meters from the phone (item 10): the lanes at once, as before: " + c.calls, c.calls.toString().contains("lanes f101"));
+        check("left-hand traffic: a U-turn lane is the right-hand U-turn arrow (0x22), else the left one (5): " + laneU(1) + " " + laneU(0),
+                laneU(1).endsWith("22") && laneU(0).endsWith("05"));
+        Car.unit = Car.DISTANCE_MILES;
+        kmh = Float.NaN;
+    }
+
+    static String laneU(int side) {
+        int[][] sh = new int[1][];
+        boolean[][] lit = new boolean[1][];
+        Iap2NotiMsg m = new Iap2NotiMsg();
+        Iap2NotiMsg.Iap2ObjGroup g = m.new Iap2ObjGroup();
+        g.add(2, U16, i(180));
+        CpTurns.lane(g, side, sh, lit, 0);
+        return Cluster.hex(hmgapi.mods.tbt.LaneFrame.frame(sh, lit));
+    }
+
+    /** the end of guidance with standard turns: the arrival screen after arriving, then the compass */
+    static void endOfGuidance() {
+        Car.unit = Car.DISTANCE_KM;
+        android.os.Handler h = new android.os.Handler();
+        heading = 250;
+        CpTurns t = cp(false, h);
+        t.maneuver(maneuver(0, 12, 0, 0, 0, "Home Rd", 100));
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 7, U32, i(60), 10, U32, i(60), 11, STR, s("60"), 12, ENUM, i(2), 13, U16, i(0)));
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(2)));
+        c.calls.clear();
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
+        String g = c.calls.toString();
+        check("arrived (state 2), then the route ends: the arrival screen, the navigation's compass held 9 s: " + g,
+                g.contains("tbt 3 65535 0.0 0.0 -3 0 15 0 -1") && g.contains("hold 9000"));
+        c.calls.clear();
+        h.advance(8000);
+        g = c.calls.toString();
+        check("8 s on: the hold ends, the compass (heading 250: 112.5): " + g, g.contains("hold 0") && g.contains("tbt 8 0 112.5 0.0 0 0 0 0 -1"));
+        h.advance(5000);
+        t = cp(true, h);
+        t.maneuver(maneuver(0, 2, 0, 0, 90, "Oak Ave", 900));
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 7, U32, i(5000), 10, U32, i(800), 11, STR, s("800"), 12, ENUM, i(2), 13, U16, i(0)));
+        c.calls.clear();
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
+        g = c.calls.toString();
+        check("ended 5 km out (an AR HUD car too): no arrival screen, the compass: " + g, !g.contains("tbt 3 ") && g.contains("tbt 8 0 112.5"));
+        heading = -1;
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 10, U32, i(800), 11, STR, s("800"), 13, U16, i(0)));
+        c.calls.clear();
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
+        g = c.calls.toString();
+        check("no heading: what's shown stays, as before: " + g, !g.contains("tbt "));
+        heading = 250;
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 10, U32, i(800), 11, STR, s("800"), 13, U16, i(0)));
+        t.stop();
+        c.calls.clear();
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
+        h.advance(5000);
+        check("DiPO's stop (the car took turn-by-turn back): no compass after: " + c.calls, !c.calls.toString().contains("tbt 8"));
+        t.standardTurns = false;
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 10, U32, i(800), 11, STR, s("800"), 13, U16, i(0)));
+        c.calls.clear();
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(0)));
+        h.advance(5000);
+        check("standard turns off: as before: " + c.calls, !c.calls.toString().contains("tbt "));
+        heading = -1;
+        Car.unit = Car.DISTANCE_MILES;
     }
 
     /** a RouteGuidanceManeuverUpdate for component 1 with the junction's angles (item 10); exit null: no item 11 */

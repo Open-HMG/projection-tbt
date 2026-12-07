@@ -125,6 +125,13 @@ public final class Dipo {
         });
         turns.standardTurns = hmgapi.mods.tbt.WirelessImport.bool(mod, "tbt_standard", false);
         if (turns.standardTurns) log("CarPlay: turns in the car's own format near a maneuver (standard turns)");
+        // the pieces shared with Android Auto's turns: created and called here, never implemented
+        // or extended in this part (a second copy of the mod's jar, issue #6)
+        turns.handler = turnsHandler;
+        StringBuilder hud = new StringBuilder();
+        turns.arHud = hmgapi.mods.tbt.ArHud.present(app.context, hud);
+        turns.car = new hmgapi.mods.tbt.CarLink(mod, app.context, "CarPlay turns");
+        log("CarPlay: " + hud + (turns.arHud || !turns.standardTurns ? "" : "; near views timed by the car's speed"));
         rg = new RgListener();
         mod.hook(app.classLoader, "dipo.iap2_proxy.stop_route_guidance", new MethodHook() {
             @Override
@@ -238,6 +245,12 @@ public final class Dipo {
             post(new Runnable() {
                 @Override
                 public void run() {
+                    if (what == RG_UPDATE && !hmgapi.mods.tbt.ArHud.settled()) {
+                        // read at the start, often before the car had answered: ask again
+                        StringBuilder hud = new StringBuilder();
+                        turns.arHud = hmgapi.mods.tbt.ArHud.present(app.context, hud);
+                        if (hud.length() > 0) log("CarPlay: " + hud + (turns.arHud || !turns.standardTurns ? "" : "; near views timed by the car's speed"));
+                    }
                     if (what == RG_UPDATE) turns.routeGuidance(msg);
                     else if (what == RG_MANEUVER) turns.maneuver(msg);
                     else turns.lanes(msg);
