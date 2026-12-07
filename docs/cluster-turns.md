@@ -116,8 +116,10 @@ The distance is the iPhone's own figure (item 11), with no countdown: its roundi
 known here, and a countdown in other steps could disagree with the phone's screen.
 
 `ArHud` reads `USMManager.getHUD_ARView()` (by name, on HMG-API's `framework.usm_manager.new`):
-1-6 and 0x11-0x15 an AR HUD, 0 and 0x1f none, anything else or a failure counts as one, and the
-log says which.
+1-6 and 0x11-0x15 an AR HUD, every other value none, as the car's own settings app decides
+whether to show its AR HUD menu (a Creta Electric, which has none, sends 250). Before the car has
+a value (-1, early after a start) or when the call fails, it counts as one for now and is read
+again, at most every 30 s, until the car answers. The log says which.
 
 ## Steps without a distance
 

@@ -211,13 +211,20 @@ public final class Tbt extends ModEntry {
                                     StringBuilder hud = new StringBuilder();
                                     t.arHud = ArHud.present(app.context, hud);
                                     t.car = new CarLink(mod, app.context, "Android Auto turns");
-                                    mod.log("Android Auto: " + hud + (t.arHud ? "" : "; near views timed by the car's speed"));
+                                    mod.log("Android Auto: " + (hud.length() > 0 ? hud : "AR HUD: no answer yet, treated as an AR HUD for now")
+                                            + (t.arHud ? "" : "; near views timed by the car's speed"));
                                     mod.log("Android Auto: navigation callback received; cluster bridge created"
                                             + (t.standardTurns ? " (standard turns"
                                                     + (t.laneSideStreets ? ", intersections from the lanes" : "")
                                                     + (t.junctions != null ? (t.laneSideStreets ? ", else" : ",") + " side streets from the car's map" : "")
                                                     + ")" : ""));
                                 }
+                            }
+                            if (t != null && !ArHud.settled()) {
+                                // the car hadn't answered yet (early after a start): ask again
+                                StringBuilder hud = new StringBuilder();
+                                t.arHud = ArHud.present(app.context, hud);
+                                if (hud.length() > 0) mod.log("Android Auto: " + hud + (t.arHud ? "" : "; near views timed by the car's speed"));
                             }
                             if (t != null) OnTurns.this.run(t, args);
                         } catch (Throwable x) {
