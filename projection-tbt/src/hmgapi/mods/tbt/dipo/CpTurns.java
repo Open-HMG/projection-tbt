@@ -127,13 +127,15 @@ final class CpTurns {
             if (!guiding(u) || !hasSelection) {
                 forgetAheadArtwork(m);
             } else if (previous != null && previous != u.list) {
-                // An unrelated head retires the old selection, including reused indices.
+                // Retire a departing head and the old successors that left their role.
+                // An unrelated head retires the whole old selection, including reused indices.
                 // Independently addressed details can arrive before their new selection.
-                boolean newRoute = previous[0] != u.list[0] && !selectedAhead(previous, u.list[0]);
-                for (int k = newRoute ? 0 : 1; k < previous.length; k++) {
+                boolean headChanged = previous[0] != u.list[0];
+                boolean newRoute = headChanged && !selectedAhead(previous, u.list[0]);
+                for (int k = headChanged ? 0 : 1; k < previous.length; k++) {
                     int index = previous[k];
                     Maneuver x = m.get(index);
-                    if (x != null && (newRoute || !selectedAhead(u.list, index))) x.aheadExit = null;
+                    if (x != null && (k == 0 || newRoute || !selectedAhead(u.list, index))) x.aheadExit = null;
                 }
             }
         }

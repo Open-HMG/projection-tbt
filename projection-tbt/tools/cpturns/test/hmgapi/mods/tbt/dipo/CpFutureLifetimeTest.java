@@ -16,6 +16,7 @@ final class CpFutureLifetimeTest {
         Car.carPlayGuiding = true;
         promotion();
         reroute();
+        previousHeadRetires();
         handoff();
         Car.carPlayGuiding = owner;
         Car.unit = unit;
@@ -101,6 +102,20 @@ final class CpFutureLifetimeTest {
         recoverComponent(t);
         check("future lifetime: recovery on the same component keeps its confirmed upcoming artwork",
                 artwork(99, "Head", "Ring after returning", 300));
+        c.calls.clear();
+    }
+
+    private static void previousHeadRetires() {
+        CpTurns t = listener();
+        t.maneuver(maneuver(10, 6, 0, 1, 90, "Old head", 900));
+        t.maneuver(maneuver(11, 2, 0, 0, 90, "Second", 300));
+        t.routeGuidance(msg(0, U16, i(1), 1, ENUM, i(1), 13, U16, i(10, 11)));
+        t.routeGuidance(msg(0, U16, i(1), 13, U16, i(11)));
+        t.maneuver(maneuver(20, 2, 0, 0, 90, "New head", 800));
+        c.calls.clear();
+        t.routeGuidance(msg(0, U16, i(1), 13, U16, i(20, 10)));
+        check("future lifetime: an old head retired during progression cannot lend artwork to a reroute",
+                artwork(65, "New head", "Old head", 900));
         c.calls.clear();
     }
 
