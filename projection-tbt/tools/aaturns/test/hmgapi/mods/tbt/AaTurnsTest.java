@@ -790,6 +790,9 @@ public final class AaTurnsTest {
         check("lane frame: left (white: two lanes recommended), straight+left as one arrow (0x09 0x0c, straight white, left grey),"
                 + " straight and right grey: " + frame,
                 frame.equals("f10400010d0303" + "00000000" + "0000000000000000" + "070000" + "090c00" + "010000" + "03"));
+        String ssr = Cluster.hex(LaneFrame.of(new int[][][] { { { S, 3 } }, { { 0, 1 } } }));
+        check("straight + slight right: the three-way pieces 0x2f 0x34 (0x16 0x17 drew down to the right on a US Ioniq 5), straight grey, slight right blue: " + ssr,
+                ssr.equals("f101000b" + "00000000000000" + "0000000000000000" + "2f34"));
         String one = Cluster.hex(LaneFrame.of(new int[][][] { { { L }, { S } }, { { 1 }, { 0 } } }));
         check("one lane recommended: blue (2): " + one, one.startsWith("f1020002"));
         Car.unit = Car.DISTANCE_KM;

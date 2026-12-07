@@ -33,6 +33,13 @@ package hmgapi.mods.tbt;
  * and right + sharp right drew badly; the rest are untested) and other lanes show the
  * recommended direction, else the first, as a whole arrow.
  *
+ * On a US Ioniq 5's cluster (260507, parked tests sending frames, 7 Dec 2026, photos): S+R,
+ * S+SL, S+SHL, S+SHR, S+UL, SR+R, SR+L, SR+SL and R+L drew as below; S+SR's 0x16 + 0x17 drew
+ * a short branch down to the right (0x17 and 0x19 both point down), so it takes the three-way
+ * set's straight and slight right (0x2f + 0x34), which drew as the mirror of 0x2f + 0x30.
+ * Other pieces on the 0x16 stem there: 0x18 right, 0x1c left, 0x1d sharp left, 0x1f and 0x20
+ * left and right near its top, 0x12-0x14 right turns curving off it.
+ *
  * U-turn right (India's U-turn, Maps shape 9): 0x22 is its whole arrow (second test). The
  * third test (21 Nov) filmed the candidates: straight + U-turn right draws best as 0x16 +
  * 0x24 (0x24 hooks out of a centre stem, 0x23 out of a left one), right + U-turn right as
@@ -59,7 +66,7 @@ public final class LaneFrame {
         {{S, R}, {0x10, 0x12}},
         {{L, UL}, {0x0e, 0x0a}},
         {{S, SL}, {0x16, 0x1e}},
-        {{S, SR}, {0x16, 0x17}},
+        {{S, SR}, {0x2f, 0x34}},     // US Ioniq 5 (7 Dec): 0x16 + 0x17 drew a short branch down to the right
         {{S, SHL}, {0x16, 0x1b}},
         {{S, SHR}, {0x16, 0x19}},
         {{S, UL}, {0x16, 0x1a}},
