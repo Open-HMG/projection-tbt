@@ -334,6 +334,7 @@ public final class AaTurnsTest {
         endOfGuidance();
         hudNextTurn();
         laneSideStreets();
+        laneRestated();
         System.exit(fail);
     }
 
@@ -874,6 +875,49 @@ public final class AaTurnsTest {
         t.status(1);
         t.nextTurn("At the roundabout, take the 2nd exit", 2, 13, 90, 0);
         check("a new route sends it again: " + c.calls, c.calls.toString().contains("road [Take the 2nd exit]"));
+    }
+
+    /**
+     * Maps restates a step (a new message, the same instruction) when its lanes' highlight
+     * changes, or without its lanes near the junction: the same maneuver, which keeps its lanes,
+     * its junction and its lane strip (it flickered off and on, 7 Dec drive); another maneuver
+     * with the same instruction (the distance jumps up) doesn't get them.
+     */
+    static void laneRestated() {
+        final int RIGHT = AaTurns.RIGHT, TURN = AaTurns.TURN, METERS = 1, S = 1, R = 5;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        AaTurns t = new AaTurns(new android.content.Context(), c, new Handler());
+        t.standardTurns = true;
+        t.status(1);
+        t.nextTurn(Dumps.step(8, "Elm St", new int[] { S, 0 }, new int[] { R, 1 }), 0, 33, 0, 0);
+        t.nextTurn("02" + "01010000" + "02030000", 0, 34, 0, 0);   // straight | right (recommended)
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(300, 20, 300, METERS);
+        String g = calls();
+        check("lanes: the junction ahead and right (0x11 = 17), out right, and the strip: " + g,
+                g.contains("tbt 13 17 90.0 300.0") && g.contains("lanes f102"));
+        t.nextTurn(Dumps.step(8, "Elm St"), 0, 33, 0, 0);   // restated, no lanes
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        g = calls();
+        check("restated without lanes: the strip stays (no empty frame), nothing redrawn yet: " + g,
+                !g.contains("lanes f1,") && !g.endsWith("lanes f1]") && !g.contains("tbt 67"));
+        t.nextTurnDistance(280, 19, 280, METERS);
+        g = calls();
+        check("... its distance: the same junction, kept: " + g, g.contains("tbt 13 17 90.0 280.0") && !g.contains("lanes f1,"));
+        t.nextTurn(Dumps.step(8, "Elm St", new int[] { S, 1 }, new int[] { R, 1 }), 0, 33, 0, 0);   // the highlight changes
+        t.nextTurn("02" + "02010000" + "02030000", 0, 34, 0, 0);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(260, 18, 260, METERS);
+        g = calls();
+        check("restated with new lanes: those, the strip not cleared in between: " + g,
+                g.contains("tbt 13 17 90.0 260.0") && !g.contains("lanes f1,"));
+        t.nextTurn(Dumps.step(8, "Elm St"), 0, 33, 0, 0);
+        t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(900, 60, 900, METERS);
+        g = calls();
+        check("the same instruction 900 m out (a jump up): another right turn onto Elm St, not these lanes: the instruction: " + g,
+                g.contains("tbt 67 65535 90.0 900.0"));
     }
 
     /**

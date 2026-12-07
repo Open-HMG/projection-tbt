@@ -186,20 +186,34 @@ final class AaTurns {
         }
     };
     /**
-     * goes up with every new maneuver, so lanes for an old one aren't used: each
-     * step message that differs from the last (its dump, "S ...") is a new maneuver, even with the
-     * same event, side and road; so is a turn that differs within one. A recipe that sends no dump
-     * (dumps false): by event, side and road alone.
+     * goes up with every new maneuver (the near view's latch, the lane window and the frame's own
+     * distance are keyed on it): a new event, side or road, or a step message (its dump, "S ...")
+     * with another instruction (its maneuver and road), even with the same event, side and road.
+     * A step message that only restates the instruction (Maps sends one when its lanes' highlight
+     * changes, or drops the lanes near the junction) is the same maneuver: a new id for it hid
+     * the lane strip and reset the latch until the next distance, up to a second (the flicker
+     * on the 7 Dec drive). A recipe that sends no dump (dumps false): event, side and road alone.
      */
     int turnId;
-    String stepKey;
+    /** goes up with every step message that differs from the last, and with turnId without dumps: what lanes belong to */
+    int stepId;
+    String stepKey, stepInstr;
     boolean dumps, stepNew, turnSeen;
+    /** the step message restates the last one's instruction (stepInstr): it keeps that one's lanes when it brings none */
+    boolean restated;
+    /** the lanes shown were kept from an earlier message of the same instruction, and the meters seen since */
+    boolean lanesKept;
+    int stepMeters = -1;
+    /** a distance more than this above the last one is another maneuver with the same instruction (two left turns in a row) */
+    static final int JUMP_M = 50;
     /**
      * With tbt_standard, a TURN's intersection is drawn from its lanes' arrows (laneDiagram), the
      * arrow following the recommended lane. The lanes are the maneuver's they came with:
-     * laneTurn is that maneuver's id. Each navigation-state message (its dump, "S ...", comes
-     * first) starts with no lanes; lanes that came in it before its turn (lanesLast) go with that
-     * turn, so a step without lanes never inherits the last step's. Until a TURN's lanes come,
+     * laneTurn is the step's id (stepId) they came in. Each navigation-state message (its dump,
+     * "S ...", comes first) starts with no lanes; lanes that came in it before its turn (lanesLast)
+     * go with that turn, so a step without lanes never inherits another instruction's. A message
+     * restating the same instruction without lanes keeps the last ones (restated), unless the
+     * distance jumped up since (JUMP_M). Until a TURN's lanes come,
      * the cluster keeps the plain instruction (the icon), so the junction isn't drawn without its
      * roads and redrawn when they arrive; with none by LANE_WAIT_M, the turn goes out without them.
      */
@@ -237,28 +251,34 @@ final class AaTurns {
             hmgapi.hook.ProjectionHooks.navigationDump(str);   // to mods that asked for projection events (EGMP's route data)
             if (str != null && str.startsWith("S ")) {   // a new step message: its lanes, if any, come with it
                 dumps = true;
-                if (!str.equals(stepKey)) {   // another maneuver's message: its own id, before its lanes and turn
+                byte[] step = AaDump.step(AaDump.message(str, 'S'));
+                int[][][] stepLanes = AaDump.lanes(step);
+                if (!str.equals(stepKey)) {   // another message: its own step id, before its lanes and turn
                     stepKey = str;
-                    turnId++;
+                    String instr = AaDump.instruction(step);
+                    restated = instr != null && instr.equals(stepInstr);
+                    stepInstr = instr;
+                    stepId++;
                     stepNew = true;
                     turnSeen = false;
                 }
-                lanesNow = null;
                 lanesLast = false;
-                byte[] step = AaDump.step(AaDump.message(str, 'S'));
                 stepType = AaDump.maneuverType(step);
                 if (AaDump.clockwise(stepType)) clockwiseSeen = true;
-                // the step's lanes with every arrow (LaneFrame), or none: what the lane strip shows for it
+                // the step's lanes with every arrow (LaneFrame), or none: what the lane strip shows
+                // for it; the same instruction restated without lanes keeps the strip it had
                 laneFromDump = step != null;
-                if (step != null) laneWant = LaneFrame.of(AaDump.lanes(step));
+                if (step != null && (stepLanes != null || !restated)) laneWant = LaneFrame.of(stepLanes);
+                if (stepLanes != null) lanesKept = false;
                 remain(showLanes(SystemClock.elapsedRealtime()));
             }
             return;
         }
         if (ev == EV_LANES) {
             lanesNow = str;
-            laneTurn = turnId;
+            laneTurn = stepId;
             lanesLast = true;
+            lanesKept = false;
             if (!laneFromDump) {   // no navigation message to read them from: the library's lane frame
                 byte[] f = libraryLanes(str);
                 if (f != null) laneWant = f;
@@ -307,14 +327,29 @@ final class AaTurns {
         int was = event;
         // rawSide, not turnSide: a U-turn with no side is shown as LEFT, and would count as a new turn at every resend
         boolean newManeuver = ev != event || side != rawSide || (str == null ? road != null : !str.equals(road));
+        boolean freshStep = false;
         if (stepNew) {
-            stepNew = false;   // its message gave it its id (and its lanes, if they came first)
+            stepNew = false;   // its message gave it its step id (and its lanes, if they came first)
+            if (restated && !newManeuver) {
+                // the same instruction again: the same maneuver, and without lanes of its own, the last ones
+                if (laneTurn == stepId - 1 && lanesNow != null) {
+                    laneTurn = stepId;
+                    lanesKept = true;
+                }
+            } else {
+                freshStep = true;
+            }
+            restated = false;
         } else if (newManeuver) {
             // no new message for it: lanes only go with it from that same message. Without dumps
             // there's no message to tell by: lanes just before it count as its own
-            boolean carry = !dumps && lanesLast && laneTurn == turnId;
+            boolean carry = !dumps && lanesLast && laneTurn == stepId;
+            stepId++;
+            if (carry) laneTurn = stepId;
+        }
+        if (newManeuver || freshStep) {
             turnId++;
-            if (carry) laneTurn = turnId;
+            stepMeters = -1;
         }
         if (newManeuver) {
             // the last maneuver's distance isn't this one's: its frame waits for its own
@@ -453,6 +488,16 @@ final class AaTurns {
         }
         distanceless = false;
         distanceCame();
+        if (meters >= 0 && stepMeters >= 0 && meters > stepMeters + JUMP_M) {
+            // farther than a moment ago: another maneuver with the same instruction, not this one's lanes
+            stepInstr = null;
+            if (lanesKept && laneTurn == stepId) {
+                laneTurn = -1;
+                laneWant = LaneFrame.of(null);
+                lanesKept = false;
+            }
+        }
+        if (meters >= 0) stepMeters = meters;
         phoneMeters = (unitFlags & 0xff) == METERS;
         distanceAt = SystemClock.elapsedRealtime();
         setDistance(meters, e3, unitFlags);
@@ -622,7 +667,7 @@ final class AaTurns {
             // HUD, 0 also with destination and roundabout icons, as the car's navigation sends them
             if (type < 64 || (!arHud && (isDestIcon(type) || roundaboutIconType(type)))) sides = 0;
             if (type == TYPE_TURN) {
-                boolean lanes = laneTurn == turnId && lanesNow != null;
+                boolean lanes = laneTurn == stepId && lanesNow != null;
                 int[] lane = lanes ? laneDiagram(lanesNow, (dir > 180 ? dir - 360 : dir)) : null;
                 if (lane != null) {
                     // the lanes say what the intersection is, and the arrow follows the
@@ -640,6 +685,9 @@ final class AaTurns {
                     bar = 0;
                     sides = 65535;
                 }
+                logJunction(lane != null ? "from its lanes" + (lanesKept ? " (kept from the last message)" : "")
+                        : lanes ? "its lanes draw no junction" : type != TYPE_TURN ? "the instruction, waiting for lanes" : "without lanes",
+                        sides);
             }
         }
         if (!nr && !arHud && metric()) dist = NearWindow.mapsShown(meters);   // the far card in Maps' own steps too
@@ -822,6 +870,18 @@ final class AaTurns {
     }
 
     static final int NO_ANGLE = 999;
+    String junctionLog;
+    int junctionTurn = -1;
+
+    /** a TURN's junction, logged when it changes for the maneuver (the drive's log shows when lanes came and went) */
+    void logJunction(String how, int sides) {
+        String s = how + ", side streets 0x" + Integer.toHexString(sides);
+        if (junctionTurn == turnId && s.equals(junctionLog)) return;
+        junctionTurn = turnId;
+        junctionLog = s;
+        Log.i("HMG-API", "[projection-tbt] AA junction: " + s + " at " + meters + " m (maneuver " + turnId + ", step " + stepId + ")");
+    }
+
     /** with the AR HUD, a TURN with no lanes yet shows the plain instruction until this close (m), then goes out without them */
     static final int LANE_WAIT_M = 150;
 

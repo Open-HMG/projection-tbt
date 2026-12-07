@@ -46,6 +46,18 @@ final class AaDump {
         return state == null ? null : field(state, 1);
     }
 
+    /** the step's instruction (its maneuver and road, not its lanes) as a key; null without a step */
+    static String instruction(byte[] step) {
+        if (step == null) return null;
+        StringBuilder s = new StringBuilder();
+        for (int f = 1; f <= 2; f++) {
+            byte[] b = field(step, f);
+            s.append(f).append(':');
+            if (b != null) for (byte x : b) s.append(Integer.toHexString(x & 0xff)).append(',');
+        }
+        return s.toString();
+    }
+
     /** the step's exact maneuver type, -1 if it has none */
     static int maneuverType(byte[] step) {
         byte[] man = step == null ? null : field(step, 1);
