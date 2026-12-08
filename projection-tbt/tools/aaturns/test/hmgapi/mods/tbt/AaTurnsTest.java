@@ -428,6 +428,40 @@ public final class AaTurnsTest {
         c.calls.clear();
         j.nextTurnDistance(120, 12, 75, AaTurns.MILES_P1);
         check("lane diagram: the lanes come before the map: " + c.calls, c.calls.toString().contains("tbt 13 2065 90.0 "));
+        map[0] = 0;
+        // two maneuvers alike (event, side, road) in two step messages: each its own id and lanes
+        j.nextTurn("S 2 0c01", 0, 33, 0, 0);
+        j.nextTurn(cross, 0, 34, 0, 0);
+        j.nextTurn("Main St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        int one = j.turnId;
+        j.nextTurnDistance(120, 12, 75, AaTurns.MILES_P1);
+        j.nextTurn("S 2 0c02", 0, 33, 0, 0);
+        j.nextTurn("Main St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        c.calls.clear();
+        j.nextTurnDistance(300, 25, 186, AaTurns.MILES_P1);
+        check("the next maneuver alike, its own message: a new id (" + one + " -> " + j.turnId + "), not the last one's lanes: " + c.calls,
+                j.turnId == one + 1 && c.calls.toString().contains("tbt 13 0 90.0 "));
+        j.nextTurn("S 2 0c02", 0, 33, 0, 0);
+        j.nextTurn("Main St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        check("the same message again: the same maneuver, the same id", j.turnId == one + 1);
+        c.calls.clear();
+        j.nextTurn(cross, 0, 34, 0, 0);
+        check("lanes after its turn: the junction drawn from them at once, no distance update needed: " + c.calls,
+                c.calls.toString().contains("tbt 13 2065 90.0 "));
+        j.nextTurn("S 2 0c03", 0, 33, 0, 0);
+        j.nextTurn("Main St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        c.calls.clear();
+        j.nextTurnDistance(250, 20, 155, AaTurns.MILES_P1);
+        check("its message again without lanes: drawn without them: " + c.calls, c.calls.toString().contains("tbt 13 0 90.0 "));
+        // lanes late for a turn don't go to the next one with another road
+        j.nextTurn("S 2 0d01", 0, 33, 0, 0);
+        j.nextTurn("Fir St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        j.nextTurn(cross, 0, 34, 0, 0);
+        j.nextTurn("Spruce St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        c.calls.clear();
+        j.nextTurnDistance(250, 20, 155, AaTurns.MILES_P1);
+        check("another road in the same message: the lanes stay Fir St's: " + c.calls, c.calls.toString().contains("tbt 13 0 90.0 "));
+        map[0] = 0x11;
         j.nextTurn("S 2 0a00", 0, 33, 0, 0);
         j.nextTurn("Dogwood Dr", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
         c.calls.clear();

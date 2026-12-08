@@ -104,8 +104,15 @@ final class AaTurns {
         /** the session is over: let go of what it holds (receivers) */
         void close();
     }
-    /** goes up with every new maneuver (event, side or road), so an answer for an old one isn't used */
+    /**
+     * goes up with every new maneuver, so an answer (map, lanes) for an old one isn't used: each
+     * step message that differs from the last (its dump, "S ...") is a new maneuver, even with the
+     * same event, side and road; so is a turn that differs within one. A recipe that sends no dump
+     * (dumps false): by event, side and road alone.
+     */
     int turnId;
+    String stepKey;
+    boolean dumps, stepNew, turnSeen;
     /**
      * Setting tbt_lane_side_streets (with tbt_standard): a TURN's intersection drawn from its
      * lanes' arrows (laneDiagram), ahead of the map's. The lanes are the maneuver's they came
@@ -147,6 +154,13 @@ final class AaTurns {
             Log.d("NAVDUMP", String.valueOf(str));
             hmgapi.hook.ProjectionHooks.navigationDump(str);   // to mods that asked for projection events (EGMP's route data)
             if (str != null && str.startsWith("S ")) {   // a new step message: its lanes, if any, come with it
+                dumps = true;
+                if (!str.equals(stepKey)) {   // another maneuver's message: its own id, before its lanes and turn
+                    stepKey = str;
+                    turnId++;
+                    stepNew = true;
+                    turnSeen = false;
+                }
                 lanesNow = null;
                 lanesLast = false;
             }
@@ -157,6 +171,7 @@ final class AaTurns {
             laneTurn = turnId;
             lanesLast = true;
             sendLanes(str);
+            if (laneSideStreets && turnSeen) sendTurn();   // the turn is out already: its junction from these lanes now
             return;
         }
         if (ev == EV_DEST_NAME) {
@@ -198,11 +213,17 @@ final class AaTurns {
         boolean first = road == null;
         int was = event;
         // rawSide, not turnSide: a U-turn with no side is shown as LEFT, and would count as a new turn at every resend
-        if (ev != event || side != rawSide || (str == null ? road != null : !str.equals(road))) {
-            boolean carry = lanesLast && laneTurn == turnId;
+        boolean other = ev != event || side != rawSide || (str == null ? road != null : !str.equals(road));
+        if (stepNew) {
+            stepNew = false;   // its message gave it its id (and its lanes, if they came first)
+        } else if (other) {
+            // no new message for it: lanes only go with it from that same message. Without dumps
+            // there's no message to tell by: lanes just before it count as its own
+            boolean carry = !dumps && lanesLast && laneTurn == turnId;
             turnId++;
             if (carry) laneTurn = turnId;
         }
+        turnSeen = true;
         lanesLast = false;
         event = ev;
         road = str;
