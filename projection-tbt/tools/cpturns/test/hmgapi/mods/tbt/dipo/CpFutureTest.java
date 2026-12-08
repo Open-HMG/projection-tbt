@@ -126,16 +126,16 @@ final class CpFutureTest {
         expect("future artwork: an angle-bearing update replaces the icon in both displays",
                 hud(105), row(105, "Renamed ring", 350));
         t.maneuver(detail(11, 11, U8, i(0)));
-        expect("future artwork: an explicit zero replaces the previously retained angle",
-                hud(65), row(65, "Renamed ring", 350));
+        expect("future artwork: #10 draws a straight-on roundabout for explicit zero",
+                hud(96), row(96, "Renamed ring", 350));
         check("future artwork: explicit zero is recorded as present", ring.exitSent && ring.exit == 0);
         t.maneuver(detail(11, 5, U32, i(375)));
-        expect("future artwork: omitting the next angle makes no new artwork change",
-                row(65, "Renamed ring", 375));
+        expect("future artwork: a fragment with no angle keeps the confirmed #10 straight-on roundabout",
+                row(96, "Renamed ring", 375));
         check("future artwork: omission remains observable in the packet", !ring.exitSent);
 
         t.maneuver(detail(11, 3, ENUM, i(7)));
-        expect("future artwork: a changed type cannot reuse the old interval or label", "list");
+        expect("future artwork: a changed type cannot reuse the old angle, interval or label", hud(65), "list");
         t.maneuver(detail(11, 5, U32, i(80)));
         expect("future artwork: the replacement starts with fresh distance and no angle", row(65, "", 80));
 

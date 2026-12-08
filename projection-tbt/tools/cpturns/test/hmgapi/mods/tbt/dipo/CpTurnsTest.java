@@ -457,6 +457,10 @@ public final class CpTurnsTest {
                 CpTurns.icon(6, 0, 0, 0, 1) == 65 && CpTurns.icon(7, 0, 0, 0, 1) == 65 && CpTurns.icon(6, 0, 1, 90, 1) == 99
                         && CpTurns.icon(7, 0, 0, -90, 1) == 105 && CpTurns.icon(6, 1, 1, 180, 1) == 198
                         && CpTurns.icon(6, 0, 1, 40, 1) == 97 && CpTurns.icon(6, 0, 1, -40, 1) == 107);
+        check("roundabout (6/7) with an angle of 0 the phone sent: its straight-on exit (96; 192 in left-hand traffic), not a plain straight arrow",
+                CpTurns.icon(6, 0, 1, 0, true, 1) == 96 && CpTurns.icon(7, 0, 0, 0, true, 1) == 96
+                        && CpTurns.icon(6, 1, 1, 0, true, 1) == 192 && CpTurns.icon(6, 0, 1, 0, false, 1) == 65
+                        && CpTurns.aheadIcon(6, 0, 1, 0, true) == 96 && CpTurns.aheadIcon(6, 0, 1, 0, false) == 65);
         check("roundaboutIcon: one icon per 45 degrees, as roundaboutDir pairs them",
                 CpTurns.roundaboutDir(CpTurns.roundaboutIcon(0)) == 0 && CpTurns.roundaboutDir(CpTurns.roundaboutIcon(90)) == 90
                         && CpTurns.roundaboutDir(CpTurns.roundaboutIcon(-135)) == 225 && CpTurns.roundaboutDir(CpTurns.roundaboutIcon(350)) == 0
