@@ -19,19 +19,27 @@ import hmgapi.hook.Points;
  */
 public final class Tbt extends ModEntry {
     private final java.io.File aaLibrary;
+    /** HMG-API's resolved relocatable recipes (AaTbtSupport.SITES) */
+    private final java.io.File sites;
     private Boolean aaTbtSupported;
 
     public Tbt() {
-        this(new java.io.File("/system/lib/libautoreceiver_infobank.so"));
+        this(new java.io.File("/system/lib/libautoreceiver_infobank.so"), AaTbtSupport.SITES);
     }
 
     /** Allows off-car tests to exercise the same capability check with private stock or fixtures. */
     Tbt(java.io.File aaLibrary) {
-        this.aaLibrary = aaLibrary;
+        this(aaLibrary, null);
     }
 
-    private boolean aaTbtSupported() {
-        if (aaTbtSupported == null) aaTbtSupported = AaTbtSupport.supports(aaLibrary);
+    Tbt(java.io.File aaLibrary, java.io.File sites) {
+        this.aaLibrary = aaLibrary;
+        this.sites = sites;
+    }
+
+    /** a fixed recipe's build, or one HMG-API 2.0 resolved a relocatable recipe for (AaTbtSupport) */
+    private boolean aaTbtSupported(ModContext mod) {
+        if (aaTbtSupported == null) aaTbtSupported = AaTbtSupport.supports(aaLibrary, sites, mod.id);
         return aaTbtSupported;
     }
 
@@ -48,6 +56,12 @@ public final class Tbt extends ModEntry {
     /** in the zygote, as root: the owner's turn-by-turn settings from the Wireless mod 2.x, once (WirelessImport) */
     @Override
     public void zygoteInit(ModContext mod) {
+        try {
+            // which versions of the relocatable recipes this release ships (AaTbtSupport.resolved)
+            if (mod.dir != null) AaTbtSupport.noteSites(new java.io.File(mod.dir, "recipes"));
+        } catch (Throwable t) {
+            mod.log("Android Auto: relocatable recipes not noted: " + t);
+        }
         try {
             String said = WirelessImport.run(new java.io.File("/data/hmgapi/settings"), mod.id);
             if (said != null) mod.log(said);
@@ -90,7 +104,7 @@ public final class Tbt extends ModEntry {
     private void navigation(final ModContext mod, final LoadedApp app) {
         // Keep stock navigation available when this mod cannot supply AA turns. CarPlay
         // and cars with GPM's own turn-by-turn retain their existing arbitration.
-        final boolean aaGuidance = Car.stepOfSpec() >= 999 || aaTbtSupported();
+        final boolean aaGuidance = Car.stepOfSpec() >= 999 || aaTbtSupported(mod);
         MethodHook skip = new MethodHook() {
             @Override
             protected void beforeHookedMethod(Param p) {
@@ -136,9 +150,10 @@ public final class Tbt extends ModEntry {
             return;
         }
         // nativePatch is asynchronous and returns no success result. Do not install
-        // its dependent Java hooks on an unknown library. CarPlay is separate.
-        if (!aaTbtSupported()) {
-            mod.log("Android Auto: cluster/HUD turn-by-turn off; stock library has no verified recipe or could not be read");
+        // its dependent Java hooks on a library the patch isn't known to go on. CarPlay is separate.
+        if (!aaTbtSupported(mod)) {
+            mod.log("Android Auto: cluster/HUD turn-by-turn off; no recipe for this library build (a fixed one, or a relocatable"
+                    + " one HMG-API 2.0 has resolved for it), or it could not be read");
             return;
         }
         // the AA library: protocol 1.6 and the turn-by-turn extras packed into its callbacks, in memory (file stays stock)

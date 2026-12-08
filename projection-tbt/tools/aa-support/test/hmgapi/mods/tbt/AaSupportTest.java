@@ -32,7 +32,7 @@ public final class AaSupportTest {
         new Tbt(library).appLoaded(mod, new LoadedApp(Tbt.GPM));
         check(mod.natives.isEmpty(), "unverified AA must not request a native patch");
         check(mod.hooks.isEmpty(), "unverified AA gets no navigation/callback hooks");
-        check(mod.logs.toString().contains("no verified recipe"), "owner gets a reason AA TBT is off");
+        check(mod.logs.toString().contains("no recipe for this library build"), "owner gets a reason AA TBT is off");
     }
 
     private static void navigation(File library, int step, boolean aa, boolean cp, boolean skip) throws Throwable {
@@ -158,6 +158,45 @@ public final class AaSupportTest {
             check(!AaTbtSupport.supports(missing), "missing file rejected");
             check(!AaTbtSupport.supports(directory), "file read failure rejected");
             check(!AaTbtSupport.supports(null), "missing path rejected");
+
+            // a build only a relocatable recipe covers: HMG-API 2.0's resolved result for it counts
+            String d = AaTbtSupport.digest(unknown);
+            File extra = Files.createTempDirectory("aa-sites-").toFile();
+            File sites = new File(extra, "sites"), mine = new File(sites, "projection-tbt");
+            mine.mkdirs();
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "no resolved result: rejected");
+            Files.write(new File(mine, "recipes_aa-tbt-both2.sites.abcdef12." + d + ".why").toPath(), "site ctor: no match\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "the engine's reason it doesn't fit: rejected");
+            Files.write(new File(mine, "recipes_aa-tbt.sites.abcdef12.0123456789abcdef0123456789abcdef.recipe").toPath(), "id aa-tbt\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "a result for another library: rejected");
+            Files.write(new File(mine, "recipes_ev-sensor.sites.abcdef12." + d + ".recipe").toPath(), "id ev\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "another recipe's result: rejected");
+            File ok = new File(mine, "recipes_aa-tbt-both2.sites.abcdef12." + d + ".recipe");
+            Files.write(ok.toPath(), "id aa-tbt-both2\n".getBytes("UTF-8"));
+            check(AaTbtSupport.supports(unknown, sites, "projection-tbt"), "resolved by HMG-API for this library: supported");
+            check(!AaTbtSupport.supports(unknown, null, "projection-tbt") && !AaTbtSupport.supports(unknown),
+                    "older HMG-API (no resolved results looked at): fixed builds only, as before");
+            check(!AaTbtSupport.supports(unknown, sites, "egmp-aa-ev"), "another mod's results don't count");
+            ModContext gpm = enabled();
+            new Tbt(unknown, sites).appLoaded(gpm, new LoadedApp(Tbt.GPM));
+            check(gpm.natives.contains("libautoreceiver_infobank.so") && !gpm.hooks.isEmpty(),
+                    "resolved build: the native patch and the turn hooks go on");
+            // the zygote noted the shipped recipes: a result for another version of them doesn't count
+            File recipes = new File(extra, "recipes");
+            recipes.mkdirs();
+            Files.write(new File(recipes, "aa-tbt-both2.sites").toPath(), "id aa-tbt-both2\n# new\n".getBytes("UTF-8"));
+            AaTbtSupport.noteSites(recipes);
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "a result for an older recipe (mod updated, not resolved yet): rejected");
+            String now = AaTbtSupport.md5(new File(recipes, "aa-tbt-both2.sites")).substring(0, 8);
+            Files.write(new File(mine, "recipes_aa-tbt-both2.sites." + now + "." + d + ".recipe").toPath(), "id aa-tbt-both2\n".getBytes("UTF-8"));
+            check(AaTbtSupport.supports(unknown, sites, "projection-tbt"), "the result for the shipped recipe: supported");
+            AaTbtSupport.resetForTest();
+            for (File f : new File[] { mine, sites, recipes }) {
+                File[] in = f.listFiles();
+                if (in != null) for (File x : in) x.delete();
+                f.delete();
+            }
+            extra.delete();
             rejectsGpm(unknown);
             rejectsGpm(missing);
             rejectsGpm(directory);

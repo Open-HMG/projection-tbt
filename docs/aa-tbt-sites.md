@@ -65,5 +65,12 @@ each with one recipe.
 - Not yet checked on a car with one of the new builds: if you have one, a drive with Android
   Auto directions on the cluster is the test.
 
+The mod's Java side turns on only where the native patch is known to go on
+(`AaTbtSupport`): a build with a fixed recipe, by its md5, or a build HMG-API has resolved one
+of these recipes for. HMG-API 2.0 keeps each result in `/data/hmgapi/public/sites/projection-tbt/`,
+named by the recipe's and the library's md5, and the mod looks for one for this library and
+for the recipes it ships (noted in the zygote). An older HMG-API writes none, so there only the
+fixed builds turn on, as before.
+
 Which cars can use it also depends on HMG-API's hook maps for their firmware and on the mod's
 `system` list; a build covered here still needs those.
