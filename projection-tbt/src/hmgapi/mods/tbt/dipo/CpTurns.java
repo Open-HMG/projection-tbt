@@ -114,7 +114,7 @@ final class CpTurns {
 
     void readRoute(int id, Iap2NotiMsg msg) {
         Update u = updates.get(id);
-        int[] previous = u != null && guiding(u) ? u.list : null;
+        int[] previous = u != null && u.hasFutureSelection() ? u.list : null;
         if (u == null) {
             u = new Update(id, msg);
             updates.put(id, u);
@@ -122,23 +122,19 @@ final class CpTurns {
             u.read(id, msg);
         }
         LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
-        if (m != null) {
-            boolean hasSelection = u.list != null && u.list.length > 0;
-            // A metadata-only update can inherit a stopped state or an empty selection.
-            // It does not retire the fragments staged since the actual boundary.
-            if (u.retiresArtwork) {
-                forgetAheadArtwork(m);
-            } else if (guiding(u) && hasSelection && previous != null && previous.length > 0 && previous != u.list) {
-                // Retire a departing head and the old successors that left their role.
-                // An unrelated head retires the whole old selection, including reused indices.
-                // Independently addressed details can arrive before their new selection.
-                boolean headChanged = previous[0] != u.list[0];
-                boolean newRoute = headChanged && !selectedAhead(previous, u.list[0]);
-                for (int k = headChanged ? 0 : 1; k < previous.length; k++) {
-                    int index = previous[k];
-                    Maneuver x = m.get(index);
-                    if (x != null && (k == 0 || newRoute || !selectedAhead(u.list, index))) x.retireArtwork();
-                }
+        if (u.retiresArtwork) {
+            forgetAheadArtwork(m);
+            if (artworkId == id) artworkId = -1;
+        } else if (m != null && u.hasFutureSelection() && previous != null && previous != u.list) {
+            // Retire a departing head and the old successors that left their role.
+            // An unrelated head retires the whole old selection, including reused indices.
+            // Independently addressed details can arrive before their new selection.
+            boolean headChanged = previous[0] != u.list[0];
+            boolean newRoute = headChanged && !selectedAhead(previous, u.list[0]);
+            for (int k = headChanged ? 0 : 1; k < previous.length; k++) {
+                int index = previous[k];
+                Maneuver x = m.get(index);
+                if (x != null && (k == 0 || newRoute || !selectedAhead(u.list, index))) x.retireArtwork();
             }
         }
         turn(id, u);
@@ -276,7 +272,7 @@ final class CpTurns {
         }
         // Refresh only the displays which use a future maneuver. A 121 alone does
         // not select a route, change the current distance, or take over guidance.
-        if (!mayRefreshAhead || shownId != id || u == null || !guiding(u) || u.list == null || u.list.length < 2
+        if (!mayRefreshAhead || shownId != id || u == null || !u.hasFutureSelection() || u.list.length < 2
                 || shownIndex != u.list[0]) return;
         for (int k = 1; k < u.list.length; k++) {
             if (u.list[k] != index || index == shownIndex) continue;
@@ -380,6 +376,7 @@ final class CpTurns {
     void stop() {
         waiting.clear();
         shownIndex = -1;
+        for (Update u : updates.values()) u.hasFreshSelection = false;
         forgetAllAheadArtwork();
         clearAhead(-1);
         hudBlank();
@@ -475,7 +472,7 @@ final class CpTurns {
         } else {
             int meters = startupMeters(u, x);
             if (meters < 0) {
-                if (shownId == id && shownIndex == list[0] && guiding(u) && Car.carPlayGuiding(context)) {
+                if (shownId == id && shownIndex == list[0] && u.hasFutureSelection() && Car.carPlayGuiding(context)) {
                     refreshHudAhead(id, u);
                     sendAhead(id, u, true);
                 } else retireAhead(id);
@@ -484,9 +481,11 @@ final class CpTurns {
             unit = meterUnit(meters, Car.distanceUnit(context));
             dist = inUnit(meters, unit);
         }
-        // Clearing an unsupported current icon does not hand guidance to another component.
-        if (artworkId != id) forgetAheadArtwork(maneuvers.get(artworkId));
-        artworkId = id;
+        // A cached Main update after stop cannot take over the upcoming displays.
+        if (u.hasFutureSelection() && artworkId != id) {
+            forgetAheadArtwork(maneuvers.get(artworkId));
+            artworkId = id;
+        }
         shownId = id;
         shownIndex = list[0];
         shownType = x.type;
@@ -504,7 +503,7 @@ final class CpTurns {
         sendHud(icon, id, u);
         sendHudDist(dist, unit);
         sendTrip(u);
-        if (guiding(u)) sendAhead(id, u, false);
+        if (u.hasFutureSelection()) sendAhead(id, u, false);
         else retireAhead(id);
     }
 
@@ -943,7 +942,7 @@ final class CpTurns {
     }
 
     static int hudAhead(Update u, LinkedHashMap<Integer, Maneuver> maneuvers) {
-        if (u == null || !guiding(u) || u.list == null || u.list.length < 2 || u.list[1] == u.list[0]
+        if (u == null || !u.hasFutureSelection() || u.list.length < 2 || u.list[1] == u.list[0]
                 || maneuvers == null) return 0;
         Maneuver next = maneuvers.get(u.list[1]);
         // Unlike the typed row, the HUD icon carries no quantity. An
@@ -1154,6 +1153,8 @@ final class CpTurns {
         boolean hasNext;
         /** This packet explicitly ended guidance or withdrew the selection. */
         boolean retiresArtwork;
+        /** A nonempty list was supplied since the last stop or withdrawal. */
+        boolean hasFreshSelection;
 
         /** as DiPO: a component id of 0 or less starts with nothing set (not even the defaults) */
         Update(int id, Iap2NotiMsg msg) {
@@ -1175,6 +1176,7 @@ final class CpTurns {
             distNext = 0;
             hasNext = false;
             retiresArtwork = false;
+            hasFreshSelection = false;
             nextStr = "";
             nextUnits = 0;
             list = null;
@@ -1185,6 +1187,10 @@ final class CpTurns {
             lanesShown = false;
             sourceName = "";
             supports = false;
+        }
+
+        boolean hasFutureSelection() {
+            return hasFreshSelection && guiding(this);
         }
 
         /** the fields this message carries (by iAP2 type: 1/5 uint8/16, 2/6 uint32, 3/7 uint64, 8 enum, 9 bool, 10 string) */
@@ -1276,6 +1282,10 @@ final class CpTurns {
             // turn's last few meters, near-turn already)
             int now = list == null || list.length == 0 ? -1 : list[0];
             retiresArtwork = (stateSent && !guiding(this)) || (selectionSent && (list == null || list.length == 0));
+            // A list and guiding state can arrive separately. Only a list supplied since
+            // the boundary can select future maneuvers; Main retains the ordinary cache.
+            if (retiresArtwork) hasFreshSelection = false;
+            else if (selectionSent) hasFreshSelection = true;
             if (now != head && !next) {
                 distNext = 0;
                 hasNext = false;

@@ -277,6 +277,7 @@ public final class CpTurnsTest {
         CpFutureTest.run();
         CpFutureLifetimeTest.run();
         CpFutureArtworkLifetimeTest.run();
+        CpFutureSelectionLifetimeTest.run();
         System.exit(fail);
     }
 
