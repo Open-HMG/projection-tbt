@@ -369,9 +369,6 @@
         "recipes/aa-tbt-48ee793a.recipe",
         "recipes/aa-tbt-a0bea1c4.recipe",
         "recipes/aa-tbt-dbfe7bd2.recipe"
-      ],
-      "libExSLNavi.so": [
-        "recipes/navi-side-streets-caa8d4c2.recipe"
       ]
     }
   }

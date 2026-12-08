@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 import hmgapi.hook.ModContext;
 
 /**
- * The owner's turn-by-turn settings from the Wireless mod (2.x had them: tbt, tbt_standard,
- * tbt_side_streets), taken over once. HMG-API has no settings migration, so without this an
+ * The owner's turn-by-turn settings from the Wireless mod (2.x had tbt, tbt_standard and
+ * tbt_side_streets; this mod keeps the first two), taken over once. HMG-API has no settings migration, so without this an
  * owner who moves to this mod starts at its defaults: turn-by-turn back on for one who had it
  * off, the car's own turn format off for one who had it on.
  *
@@ -34,7 +34,7 @@ public final class WirelessImport {
 
     static final String WIRELESS = "wireless-carplay-aa";
     /** the settings that moved, under the same keys */
-    static final String[] KEYS = { "tbt", "tbt_standard", "tbt_side_streets" };
+    static final String[] KEYS = { "tbt", "tbt_standard" };
 
     /** what was taken over this start (empty: nothing) */
     static volatile Map<String, Boolean> values = new LinkedHashMap<String, Boolean>();
@@ -67,7 +67,7 @@ public final class WirelessImport {
         return "turn-by-turn settings taken over from the Wireless mod, " + saved + ": " + json(found);
     }
 
-    private static final Pattern PAIR = Pattern.compile("\"(tbt|tbt_standard|tbt_side_streets)\"\\s*:\\s*(true|false)\\b");
+    private static final Pattern PAIR = Pattern.compile("\"(tbt|tbt_standard)\"\\s*:\\s*(true|false)\\b");
 
     /** the moved keys with a true/false value in a settings file (written by hmgapid: one flat JSON object) */
     static Map<String, Boolean> booleans(String json) {

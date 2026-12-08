@@ -92,20 +92,7 @@ final class AaTurns {
      */
     boolean standardTurns;
     /**
-     * Setting tbt_map_side_streets (with tbt_standard): where the side streets of a TURN come
-     * from, since Android Auto sends no junction shape: the car navigation's map
-     * (MapJunction, answered by NaviGraph in com.mnsoft.navi). null: none, 0 as before.
-     */
-    Junctions junctions;
-    /** a maneuver's side streets: id (turnId), the phone's meters to it, the turn's angle (right positive) -> bits or 0 */
-    interface Junctions {
-        int sides(int id, int meters, int angle);
-
-        /** the session is over: let go of what it holds (receivers) */
-        void close();
-    }
-    /**
-     * goes up with every new maneuver, so an answer (map, lanes) for an old one isn't used: each
+     * goes up with every new maneuver, so lanes for an old one aren't used: each
      * step message that differs from the last (its dump, "S ...") is a new maneuver, even with the
      * same event, side and road; so is a turn that differs within one. A recipe that sends no dump
      * (dumps false): by event, side and road alone.
@@ -114,13 +101,14 @@ final class AaTurns {
     String stepKey;
     boolean dumps, stepNew, turnSeen;
     /**
-     * Setting tbt_lane_side_streets (with tbt_standard): a TURN's intersection drawn from its
-     * lanes' arrows (laneDiagram), ahead of the map's. The lanes are the maneuver's they came
-     * with: laneTurn is that maneuver's id. Each navigation-state message (its dump, "S ...",
-     * comes first) starts with no lanes; lanes that came in it before its turn (lanesLast)
-     * go with that turn, so a step without lanes never inherits the last step's.
+     * With tbt_standard, a TURN's intersection is drawn from its lanes' arrows (laneDiagram), the
+     * arrow following the recommended lane. The lanes are the maneuver's they came with:
+     * laneTurn is that maneuver's id. Each navigation-state message (its dump, "S ...", comes
+     * first) starts with no lanes; lanes that came in it before its turn (lanesLast) go with that
+     * turn, so a step without lanes never inherits the last step's. Until a TURN's lanes come,
+     * the cluster keeps the plain instruction (the icon), so the junction isn't drawn without its
+     * roads and redrawn when they arrive; with none by LANE_WAIT_M, the turn goes out without them.
      */
-    boolean laneSideStreets;
     String lanesNow;
     int laneTurn = -1;
     boolean lanesLast;
@@ -171,7 +159,7 @@ final class AaTurns {
             laneTurn = turnId;
             lanesLast = true;
             sendLanes(str);
-            if (laneSideStreets && turnSeen) sendTurn();   // the turn is out already: its junction from these lanes now
+            if (standardTurns && turnSeen) sendTurn();   // the turn is out already: its junction from these lanes now
             return;
         }
         if (ev == EV_DEST_NAME) {
@@ -421,10 +409,6 @@ final class AaTurns {
     /** The connection ended: clear what we showed, if a route was on. */
     void end() {
         handler.removeCallbacks(tick);
-        if (junctions != null) {
-            junctions.close();
-            junctions = null;
-        }
         if (navLive) status(2);
     }
 
@@ -447,21 +431,22 @@ final class AaTurns {
             // 22.5 degrees): 65535 is a road every way. The car's navigation sends 0 (the
             // phone has no intersection shape either); the icons keep 65535
             if (type < 64) sides = 0;
-            // ...but the car's map has it: the junction's roads around the arrow; or else the
-            // roads its lanes lead to
             if (type == TYPE_TURN) {
-                int a = junctionAngle(event, turnSide);
-                if (a != NO_ANGLE) {
-                    int[] lane = laneSideStreets && laneTurn == turnId ? laneDiagram(lanesNow, a) : null;
-                    if (lane != null) {
-                        // the lanes say what the intersection is, and the arrow follows them
-                        // where Maps' instruction and its lanes disagree ("turn right" with
-                        // only a slight-right lane)
-                        sides = lane[0];
-                        dir = (lane[1] + 360) % 360;
-                    } else if (junctions != null) {
-                        sides = junctions.sides(turnId, meters, a);
-                    }
+                boolean lanes = laneTurn == turnId && lanesNow != null;
+                int[] lane = lanes ? laneDiagram(lanesNow, (dir > 180 ? dir - 360 : dir)) : null;
+                if (lane != null) {
+                    // the lanes say what the intersection is, and the arrow follows the
+                    // recommended lane, not Maps' instruction ("turn right" with only a
+                    // slight-right lane, "keep right" at a T)
+                    sides = lane[0];
+                    dir = (lane[1] + 360) % 360;
+                } else if (!lanes && meters > LANE_WAIT_M) {
+                    // no lanes for this turn yet: the plain instruction until they come (or
+                    // LANE_WAIT_M, for a turn that has none)
+                    type = displayType;
+                    dir = direction;
+                    bar = 0;
+                    sides = 65535;
                 }
             }
         }
@@ -471,23 +456,24 @@ final class AaTurns {
     }
 
     static final int NO_ANGLE = 999;
+    /** a TURN with no lanes yet shows the plain instruction until this close (m), then goes out without them */
+    static final int LANE_WAIT_M = 150;
 
     /**
      * A maneuver's intersection from its lanes (the library's lane string, as sendLanes reads
-     * it), for when Maps' instruction and its lanes disagree: {side streets, the way out
-     * (degrees, right positive)}, or null.
+     * it): {side streets, the way out (degrees, right positive)}, or null.
      * - A road for every way an arrow points (ahead, slight, turn, sharp; U-turns add none,
-     *   the road behind has no bit).
-     * - The way out is the arrow on the instruction's side (for straight on, within 45
-     *   degrees) nearest the instruction's angle, from the recommended lanes first, then
-     *   any lane. With no arrow that way, the instruction's own angle, and its road added.
+     *   the road behind has no bit), and only those: Maps' instruction adds no road.
+     * - The way out is the recommended (highlighted) lane's arrow; a recommended lane with
+     *   several arrows, or recommended lanes pointing different ways, the one nearest the
+     *   instruction's angle. With no lane recommended, the arrow nearest the instruction.
      * - Only with two roads or more; one road is just the arrow.
      * The library marks a lane recommended, not which of its arrows (ch0iiih-fixes #9), so
-     * a straight+right lane on a right turn counts as recommending the right. Lanes show
-     * only the roads a lane may turn into: a one-way street or a banned left isn't drawn.
+     * the instruction only picks among the recommended lane's own arrows. Lanes show only the
+     * roads a lane may turn into: a one-way street or a banned left isn't drawn.
      */
     static int[] laneDiagram(String s, int angle) {
-        if (s == null || angle == NO_ANGLE || s.length() < 2) return null;
+        if (s == null || s.length() < 2) return null;
         int n = hexByte(s, 0);
         if (n <= 0 || n > 8) return null;
         int roads = 0, best = NO_ANGLE, bestAny = NO_ANGLE;
@@ -501,20 +487,13 @@ final class AaTurns {
                 int a = laneAngle(b);
                 if (a == NO_ANGLE) continue;
                 roads |= roadBit(a);
-                if (!sameWay(a, angle)) continue;
                 if (nearer(a, bestAny, angle)) bestAny = a;
                 if (type == 2 && nearer(a, best, angle)) best = a;
             }
         }
-        int out = best != NO_ANGLE ? best : bestAny != NO_ANGLE ? bestAny : angle;
-        roads |= roadBit(out);
-        return Integer.bitCount(roads) >= 2 ? new int[] { roads, out } : null;
-    }
-
-    /** an arrow at a goes the instruction's way: its side, or within 45 degrees of straight on */
-    static boolean sameWay(int a, int angle) {
-        if (angle == 0) return Math.abs(a) <= 45;
-        return a != 0 && (a > 0) == (angle > 0);
+        int out = best != NO_ANGLE ? best : bestAny;
+        if (out == NO_ANGLE || Integer.bitCount(roads) < 2) return null;
+        return new int[] { roads, out };
     }
 
     /** a is nearer the instruction's angle than the best so far (on a tie, the one first sent) */
@@ -536,7 +515,7 @@ final class AaTurns {
         }
     }
 
-    /** a road's side-street bit, as NaviGraph.roadBit and CpTurns.roadBit (the engine's SetSideStreetBit) */
+    /** a road's side-street bit (the engine's SetSideStreetBit): bit 0 ahead, 1-7 right, 8-14 left, none behind */
     static int roadBit(int angle) {
         int cw = ((angle % 360) + 360) % 360;
         if (cw < 12 || cw > 348) return 1;
@@ -550,18 +529,6 @@ final class AaTurns {
             lo = hi;
         }
         return 0;
-    }
-
-    /**
-     * The angle a turn takes at its junction, for matching it to the map's roads (degrees,
-     * right positive): straight 0, slight 45, turn 90, sharp 135; NO_ANGLE for anything else
-     * (ramps, forks, U-turns, roundabouts) or a turn with no side.
-     */
-    static int junctionAngle(int ev, int side) {
-        if (ev == STRAIGHT) return 0;
-        int a = ev == SLIGHT_TURN ? 45 : ev == TURN ? 90 : ev == SHARP_TURN ? 135 : NO_ANGLE;
-        if (a == NO_ANGLE) return NO_ANGLE;
-        return side == RIGHT ? a : side == LEFT ? -a : NO_ANGLE;
     }
 
     /**

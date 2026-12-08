@@ -26,10 +26,8 @@ only the changed bytes and checksums of the regions around them.
 ## ch0iiih/HMG_Phone_Projection_TBT (AGPL-3.0)
 
 [HMG_Phone_Projection_TBT](https://github.com/ch0iiih/HMG_Phone_Projection_TBT) by ch0iiih.
-`projection-tbt/native/navigraph` and `src/hmgapi/mods/tbt/NaviGraph.java` are adapted
-from its native helper and its map look-ahead and junction matching (named in those
-files and in `docs/intersections.md`). Several turn fixes follow fixes it made first
-(named in the commits).
+Several turn fixes follow fixes it made first (named in the commits). An earlier road-graph
+reader adapted from its native helper has been removed.
 
 ## Ultimate Wireless Projection / Evergreen CarPlay AR (GPL-3.0)
 

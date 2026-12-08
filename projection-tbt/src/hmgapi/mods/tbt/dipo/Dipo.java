@@ -124,9 +124,7 @@ public final class Dipo {
             }
         });
         turns.standardTurns = hmgapi.mods.tbt.WirelessImport.bool(mod, "tbt_standard", false);
-        turns.sideStreets = turns.standardTurns && hmgapi.mods.tbt.WirelessImport.bool(mod, "tbt_side_streets", false);
-        if (turns.standardTurns) log("CarPlay: turns in the car's own format near a maneuver (standard turns)"
-                + (turns.sideStreets ? ", with the iPhone's side streets" : ""));
+        if (turns.standardTurns) log("CarPlay: turns in the car's own format near a maneuver (standard turns)");
         rg = new RgListener();
         mod.hook(app.classLoader, "dipo.iap2_proxy.stop_route_guidance", new MethodHook() {
             @Override

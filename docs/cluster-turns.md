@@ -68,15 +68,9 @@ navigation sends 0x811 (ahead, right, left) for an ordinary crossroad. The US en
 the same code, but it's switched off outside Korea (`IsSupportSideStreet()` is "the
 nation is Korea"), which is why the US car sent 0.
 
-**CarPlay's side streets** (setting `tbt_side_streets`, with `tbt_standard`): the iPhone
-sends each maneuver's junction, the angle of every road there and of the exit
-(RouteGuidanceManeuverUpdate items 10 and 11). Near a turn, `CpTurns.sideStreets()` turns
-them into these bits for the `TURN` frame. It only does so for an intersection (junction 0)
-whose exit angle came in that update, on the maneuver's side (within 22 degrees of straight
-for "straight"), with every angle in range; anything else sends 0, the plain arrow. Apple
-Maps sends junctions for many city turns, Google Maps mostly not. Android Auto sends no
-junction at all. The sectors are ch0iiih's `PhoneJunction` (HMG_Phone_Projection_TBT),
-itself from Lambda Bridge's `LeafiaCpTurn`.
+**Android Auto's side streets** (with `tbt_standard`): from Maps' lanes, the cluster's arrow
+along the highlighted lane ([intersections.md](intersections.md)). CarPlay's standard turns
+send 0.
 
 CarPlay's turns follow the same format with the setting on; [ar-hud.md](ar-hud.md#carplay) has its mapping from iAP2 maneuvers.
 
