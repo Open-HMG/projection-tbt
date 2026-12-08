@@ -2,7 +2,7 @@
   "id": "projection-tbt",
   "name": "Phone Turn-by-Turn (CarPlay + Android Auto)",
   "version": "1.0.0-beta.1",
-  "hmgapi": ">=1.1.0-rc.10",
+  "hmgapi": ">=1.1.0",
   "authors": [
     "VysseCodes",
     "AwsomeFox",
