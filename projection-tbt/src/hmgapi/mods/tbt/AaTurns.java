@@ -462,6 +462,19 @@ final class AaTurns {
         lanesLast = false;
         boolean firstOne = firstDistance;
         firstDistance = false;
+        if (meters == 0 && event == DEPART && sentType >= 0 && sentFor != turnId) {
+            // a depart step while an earlier maneuver's frame is up (a reroute, a new
+            // destination with no status 2 between): not that turn and its old distance for as
+            // long as Maps stays on the depart step, but the step's own frame with no distance
+            if (!distanceless) Log.i("HMG-API", "[projection-tbt] AA turn: a depart step with no distance (0 m) over the last route's turn: the straight card without a distance");
+            distanceless = false;
+            distanceCame();
+            distance = -1f;
+            this.meters = -1;
+            setTurnType(event, turnSide);
+            sendTurn();
+            return;
+        }
         if (meters == 0 && (event == DEPART || firstOne)) {
             // no distance of its own (distanceless): what's shown stays
             if (!distanceless) Log.i("HMG-API", "[projection-tbt] AA turn: a " + (event == DEPART ? "depart step" : "new maneuver")
@@ -610,6 +623,12 @@ final class AaTurns {
     }
 
     /** The car's navigation took over (focus native), or the route ended: forget the turn. */
+    /** The car's navigation took the cluster (focus native): no arrival screen or compass over its turns either. */
+    void focusNative() {
+        cancelEnd();
+        stop();
+    }
+
     void stop() {
         departBearing = -1;
         headShown = -1f;
@@ -717,6 +736,7 @@ final class AaTurns {
         cluster.tbtInfo(type, sides, dir, dist, 0, 0, unit, bar, barErr);
         trap(type, bar, barErr, n);
         sentTurn = dist >= 0f ? turnId : -1;
+        sentFor = turnId;
         sentUnit = unit;
         sentType = type;
         sentSides = sides;
@@ -736,6 +756,8 @@ final class AaTurns {
      * when it changes and every TrapLevel.RESEND_MS while it's on.
      */
     final TrapLevel trapLevel = new TrapLevel();
+    /** the maneuver (turnId) the last turn frame was for */
+    int sentFor = -1;
 
     void trap(int type, int bar, int barErr, long n) {
         trapLevel.sent(car, type, bar, barErr, n);
@@ -822,7 +844,7 @@ final class AaTurns {
     /** the near view's next glide frame, while Maps' last distance is recent and the car moves */
     void glide() {
         long n = SystemClock.elapsedRealtime();
-        if (!nearNow || !metric() || n - distanceAt >= GLIDE_MAX_MS || !(speed(n) > 0f) || !navLive || awaitingDistance) {
+        if (!nearNow || !metric() || n - distanceAt >= GLIDE_MAX_MS || !(speed(n) > 0f) || !navLive || awaitingDistance || distanceless) {
             stopGlide();
             return;
         }
@@ -1091,7 +1113,7 @@ final class AaTurns {
 
     void setTurnType(int ev, int side) {
         switch (ev) {
-            case STRAIGHT: case MERGE:
+            case STRAIGHT: case MERGE: case DEPART:   // a depart step: straight, never the last route's arrow
                 displayType = 65;
                 direction = 0;
                 break;

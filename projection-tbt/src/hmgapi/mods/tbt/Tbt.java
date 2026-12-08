@@ -189,6 +189,9 @@ public final class Tbt extends ModEntry {
         final android.os.HandlerThread thread = new android.os.HandlerThread("hmgapi-aa-tbt");
         thread.start();
         final android.os.Handler handler = new android.os.Handler(thread.getLooper());
+        // one per process: its heading receiver and speed class loader live as long as GPM,
+        // shared by every connection's turns (a new one per connection was never released)
+        final CarLink car = new CarLink(mod, app.context, "Android Auto turns");
         abstract class OnTurns extends MethodHook {
             abstract void run(AaTurns t, Object[] a);
 
@@ -210,7 +213,7 @@ public final class Tbt extends ModEntry {
                                     t.laneSideStreets = t.standardTurns && mod.settingBoolean("tbt_lane_side_streets", false);
                                     StringBuilder hud = new StringBuilder();
                                     t.arHud = ArHud.present(app.context, hud);
-                                    t.car = new CarLink(mod, app.context, "Android Auto turns");
+                                    t.car = car;
                                     mod.log("Android Auto: " + (hud.length() > 0 ? hud : "AR HUD: no answer yet, treated as an AR HUD for now")
                                             + (t.arHud ? "" : "; near views timed by the car's speed"));
                                     mod.log("Android Auto: navigation callback received; cluster bridge created"
@@ -260,7 +263,7 @@ public final class Tbt extends ModEntry {
         mod.hook(cl, "gpm.receiver.send_navigation_focus", new OnTurns() {
             @Override
             void run(AaTurns t, Object[] a) {
-                if (a[0].equals(Points.get(cl, "gpm.receiver.focus_native", null))) t.stop();
+                if (a[0].equals(Points.get(cl, "gpm.receiver.focus_native", null))) t.focusNative();
             }
 
             @Override

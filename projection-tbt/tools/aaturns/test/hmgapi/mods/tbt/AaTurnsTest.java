@@ -341,6 +341,9 @@ public final class AaTurnsTest {
         routeState();
         leftHandTraffic();
         exitAsEnterAndExit();
+        // a field-2 length of 2^32 - 6 wrapped the read back to the start: it never ended (review of #7)
+        byte[] bad = { 0x12, (byte) 0xfa, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f };
+        check("a length past the end ends the read: " + AaDump.varint(bad, 1, -7), AaDump.varint(bad, 1, -7) == -7 && AaDump.maneuverType(bad) == -1);
         roadLine();
         noArHud();
         trapBar();
@@ -734,12 +737,14 @@ public final class AaTurnsTest {
         t.nextTurnDistance(0, 0, 0, METERS);
         h.advance(1500);
         g = calls();
-        check("reroute: the depart step's 0 m isn't shown, nor the no-distance frame 1 s on: " + g, !g.contains("tbt"));
+        check("reroute: the depart step's 0 m over the old route's turn: the straight card without a distance, not that turn (review of #7): " + g,
+                g.contains("tbt 65 65535 0.0 -1.0") && !g.contains("tbt 13 "));
         t.nextTurn("Elm St", RIGHT, TURN, -1, 0);
         t.nextTurnDistance(0, 0, 0, METERS);
         h.advance(500);
         g = calls();
-        check("its first turn with 0 m (the depart's): not shown: " + g, !g.contains("tbt"));
+        check("its first turn with 0 m (the depart's): the turn without a distance, never 0 m: " + g,
+                g.contains("tbt 67 65535 90.0 -1.0") && !g.contains(" 0.0 0 0 0"));
         t.nextTurnDistance(30, 3, 30, METERS);
         g = calls();
         check("then its own distance: shown: " + g, g.contains("tbt 13 0 90.0 30.0 0 0 0"));

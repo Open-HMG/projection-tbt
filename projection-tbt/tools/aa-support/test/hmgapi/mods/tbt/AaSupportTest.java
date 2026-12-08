@@ -242,6 +242,13 @@ public final class AaSupportTest {
         check(TrapBar.withBar(null, 40)[12] == 255 && TrapBar.withBar(null, 40)[TrapBar.BAR] == 40, "no navigation frame yet: the empty one (no limit) with the level");
         check(TrapBar.active(50, 1000, 6000, true) && !TrapBar.active(50, 1000, 6001, true), "a level is good for 5 s");
         check(!TrapBar.active(50, 1000, 2000, false) && !TrapBar.active(0, 1000, 2000, true), "not without a phone guiding, nor at 0");
+        hmgapi.hook.FakeNavigationCluster.bars.clear();
+        TrapBar.resend(null, 50);
+        TrapBar.resend(null, 10);
+        TrapBar.resend(null, 0);
+        check(hmgapi.hook.FakeNavigationCluster.bars.equals(java.util.Arrays.asList(50, 10, 0)) && hmgapi.hook.Points.made == 1,
+                "before the navigation's first frame: 50, 10, then 0 too, on one NavigationCluster made here (review of #7): "
+                        + hmgapi.hook.FakeNavigationCluster.bars + ", made " + hmgapi.hook.Points.made);
         System.out.println("ok    distance bar in the trap frame: " + (checks - before) + " checks");
         before = checks;
         Object[] compass = { 8, 0, 112.5f, 0f, 0, 0, 0, 0, -1 };

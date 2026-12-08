@@ -169,7 +169,8 @@ final class AaDump {
                 i = (int) v[1];
             } else if (w == 2) {
                 long[] n = readVarint(b, i);
-                if (n == null) break;
+                // as scan(): a length past the end (or one that wraps) ends the read, never loops
+                if (n == null || n[0] < 0 || n[1] + n[0] > b.length) break;
                 i = (int) (n[1] + n[0]);
             } else if (w == 5) {
                 i += 4;

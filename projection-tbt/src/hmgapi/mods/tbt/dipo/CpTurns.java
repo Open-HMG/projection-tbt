@@ -340,6 +340,9 @@ final class CpTurns {
 
     /** route guidance stopped (DiPO e/u.nS: the car's navigation took turn-by-turn back, or state 0) */
     void stop() {
+        // DiPO's own stop (the car's navigation or another source takes over): no arrival screen
+        // or compass over what comes next
+        if (end != null) end.cancel();
         forgetRoute();
         hudBlank();
     }

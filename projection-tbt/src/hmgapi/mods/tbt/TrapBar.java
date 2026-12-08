@@ -55,6 +55,8 @@ final class TrapBar {
     private static long levelAt;
     /** the navigation's NavigationCluster and its last frame (ints, or the object form) */
     private static Object nc;
+    /** the NavigationCluster made here while the navigation hadn't sent a trap frame (nc null) */
+    private static Object made;
     private static int[] lastInts;
     private static Object lastInfo;
     private static Method intsMethod, infoMethod;
@@ -195,8 +197,19 @@ final class TrapBar {
         OURS.set(Boolean.TRUE);
         try {
             if (target == null) {
-                if (bar <= 0) return;
-                target = Points.newInstance(null, "framework.navigation_cluster.new", navContext);
+                // none of the navigation's own yet: one made here, kept, so the level's drop to
+                // 0 (or going stale) also goes out, and the bar doesn't stay at its last level
+                synchronized (TrapBar.class) {
+                    target = made;
+                }
+                if (target == null) {
+                    if (bar <= 0) return;
+                    target = Points.newInstance(null, "framework.navigation_cluster.new", navContext);
+                    if (target == null) return;
+                    synchronized (TrapBar.class) {
+                        made = target;
+                    }
+                }
             }
             if (info != null && infoMethod != null) {
                 infoMethod.invoke(target, copy(info, bar));

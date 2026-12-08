@@ -59,6 +59,11 @@ public final class ArHud {
             if (b != null) known = b;
             why.append("AR HUD view ").append(v).append(b == null ? ": no value yet, treated as an AR HUD until it has one"
                     : b ? ": an AR HUD" : ": no AR HUD");
+        } catch (NoSuchMethodException t) {
+            // this build has no AR HUD setting to ask: final, as before this check (an AR HUD)
+            b = null;
+            known = Boolean.TRUE;
+            why.append("AR HUD: this build has no getHUD_ARView, treated as an AR HUD (not asked again)");
         } catch (Throwable t) {
             b = null;
             why.append("AR HUD: not readable (").append(t).append("), treated as an AR HUD (asked again in 30 s)");
