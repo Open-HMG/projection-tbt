@@ -148,6 +148,12 @@ or ended within 100 m of the destination (item 7), then the compass; with no hea
 shown stays, as before. Not when DiPO stops route guidance (the car took it back). Not tested
 on a car with CarPlay.
 
+Android Auto says "not navigating" as it connects, with no route. That leaves the cluster
+alone, as does a second "not navigating" after a blank: only a route Android Auto has sent
+something of is cleared. The car's own navigation may be guiding when the phone connects: on
+a Creta Electric (8 Dec 2026) the blank at that first status took its turn for 20 s and its
+destination name for the rest of the drive, which it sends once per route.
+
 ## Roundabouts
 
 Android Auto guides a roundabout in two steps: `ROUNDABOUT_ENTER_AND_EXIT` with the exit's

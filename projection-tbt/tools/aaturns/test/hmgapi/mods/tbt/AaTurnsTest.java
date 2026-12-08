@@ -44,6 +44,19 @@ public final class AaTurnsTest {
         AaTurns t = new AaTurns(new android.content.Context(), c, h);
         final int RIGHT = 2, LEFT = 1, TURN = 4, MILES = 4, MILES_P1 = 5, METERS = 1, FEET = 6;
 
+        // Android Auto connects while the car's own navigation guides (Creta Electric, 8 Dec
+        // 2026): its first status, "not navigating", must leave the car's turn and destination
+        AaTurns idle = new AaTurns(new android.content.Context(), c, h);
+        idle.status(2);
+        idle.status(2);
+        expect("not navigating, nothing of a route sent yet: the cluster left as it is");
+        idle.nextTurnDistance(200, 20, 200, METERS);
+        idle.status(2);
+        check("a distance came first: cleared as before", c.calls.contains("tbt 0 0 0.0 0.0 -1 0 0 0 -1"));
+        c.calls.clear();
+        idle.status(2);
+        expect("not navigating again after that blank: nothing more");
+
         t.nextTurn("Main St", RIGHT, TURN, -1, 0);
         expect("no route yet: road name only", "road [Main St]");
         t.status(1);
@@ -94,6 +107,8 @@ public final class AaTurnsTest {
         expect("guidance ends: everything cleared", "dest 0 []", "tbt 0 0 0.0 0.0 -1 0 0 0 -1",
                 "sub 0.0 -1 0 0 0 0 0 0.0 -1 0", "2c 0 0 0 0 0 0 0 0 0", "lanes f1", "hud f2", "hud f2");
         check("unit check stopped", h.delayed == null);
+        t.status(2);
+        expect("not navigating again: the blank isn't sent twice");
 
         t.status(1);
         t.nextTurn("Home", 0, 32, 0, 2);

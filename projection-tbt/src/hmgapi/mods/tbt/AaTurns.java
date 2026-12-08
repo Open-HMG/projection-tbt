@@ -104,6 +104,14 @@ final class AaTurns {
     int meters = -1;
     boolean navLive;
     /**
+     * Android Auto has sent something of a route (a turn, a distance, its data) since the
+     * cluster was last blanked, so something of ours may be on it. Without that, "not
+     * navigating" leaves the cluster alone: it's what Android Auto says as it connects, and
+     * the car's own navigation may be guiding then. A Creta Electric's (8 Dec 2026) lost its
+     * turn for 20 s and its destination name for the rest of the drive to that blank.
+     */
+    boolean heard;
+    /**
      * A turn came in (and went to the cluster, or would have before guidance was active), for
      * this route: sent again when guidance becomes active, forgotten when the route ends.
      */
@@ -237,6 +245,7 @@ final class AaTurns {
     // ---- from the AA library
 
     void nextTurn(String str, int side, int ev, int angle, int number) {
+        heard = true;
         if (ev == EV_DUMP) {
             Log.d("NAVDUMP", String.valueOf(str));
             hmgapi.hook.ProjectionHooks.navigationDump(str);   // to mods that asked for projection events (EGMP's route data)
@@ -408,6 +417,7 @@ final class AaTurns {
     }
 
     void nextTurnDistance(int meters, int seconds, int e3, int unitFlags) {
+        heard = true;
         if ((unitFlags & FLAG_AHEAD) != 0) {
             int k = (unitFlags >> 10) & 3;
             if (k > 2) return;
@@ -483,6 +493,8 @@ final class AaTurns {
             return;
         }
         boolean wasLive = navLive;
+        if (!wasLive && !heard) return;   // nothing of ours is on the cluster: leave the car's own as it is
+        heard = false;
         boolean arrived = wasLive && EndScreen.arrivedAtEnd(event == DESTINATION, tripMeters, SystemClock.elapsedRealtime() - tripAt);
         rerouting = false;
         rerouteShown = false;
