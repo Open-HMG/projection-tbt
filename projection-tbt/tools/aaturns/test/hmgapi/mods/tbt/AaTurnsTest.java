@@ -340,6 +340,7 @@ public final class AaTurnsTest {
         check("standard turns off: no Recalculating", oh.delayed == null);
         routeState();
         leftHandTraffic();
+        exitAsEnterAndExit();
         roadLine();
         noArHud();
         trapBar();
@@ -359,6 +360,37 @@ public final class AaTurnsTest {
      * navigation message) in the car's clockwise set, the angle mirrored. The icons are the car
      * navigation's own on a Creta Electric (India) for the same exits.
      */
+    /**
+     * A Creta Electric (India), 8 Dec 2026: Maps' clockwise "exit the roundabout" (44) came
+     * from the library as ROUNDABOUT_ENTER_AND_EXIT with its side and no angle, after the
+     * roundabout's own step (33, straight on at 180). It showed a plain straight arrow.
+     */
+    static void exitAsEnterAndExit() {
+        final int RB_BOTH = 13, METERS = 1, RIGHT = 2;
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        AaTurns t = new AaTurns(new android.content.Context(), c, new Handler());
+        t.standardTurns = true;
+        t.arHud = false;
+        t.status(1);
+        t.nextTurn(Dumps.step(33, "Khanapur Rd"), 0, 33, 0, 0);
+        t.nextTurn("Khanapur Rd", RIGHT, RB_BOTH, 180, 0);
+        t.nextTurnDistance(350, 30, 350, METERS);
+        check("the roundabout, straight on (180): 0xc0 at 0: " + c.calls, c.calls.toString().contains("tbt 192 65535 0.0"));
+        c.calls.clear();
+        t.nextTurn(Dumps.step(44, "Khanapur Rd"), 0, 33, 0, 0);
+        t.nextTurn("Khanapur Rd", RIGHT, RB_BOTH, -1, 0);
+        t.nextTurnDistance(80, 8, 80, METERS);
+        String got = c.calls.toString();
+        check("44 as ENTER_AND_EXIT with no angle: still the roundabout, not straight (65): " + got,
+                !got.contains("tbt 65 ") && (got.contains("tbt 192 ") || got.contains("tbt 33 ")));
+        c.calls.clear();
+        t.nextTurn(Dumps.step(33, "Ring Rd"), 0, 33, 0, 0);
+        t.nextTurn("Ring Rd", RIGHT, RB_BOTH, -1, 0);
+        t.nextTurnDistance(400, 30, 400, METERS);
+        check("33 itself with no angle: straight as before: " + c.calls, c.calls.toString().contains("tbt 65 "));
+    }
+
     static void leftHandTraffic() {
         final int RB_BOTH = 13, RB_EXIT = 12, METERS = 1, RIGHT = 2, UNSPECIFIED = 3;
         Car.unit = Car.DISTANCE_KM;

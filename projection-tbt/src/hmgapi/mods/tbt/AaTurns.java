@@ -1180,7 +1180,9 @@ final class AaTurns {
      * the next turn). Straight (65) where there's no exit to show.
      */
     void setRoundaboutType(int ev, int side, int a) {
-        if (ev == ROUNDABOUT_EXIT) {
+        // Maps' clockwise "exit the roundabout" (44) comes from the library as
+        // ROUNDABOUT_ENTER_AND_EXIT with no angle (Creta Electric, India): an exit all the same
+        if (ev == ROUNDABOUT_EXIT || (ev == ROUNDABOUT_ENTER_AND_EXIT && stepType == AaDump.RB_EXIT_CW)) {
             // with or without a side: Android Auto's side doesn't say which way the roundabout
             // goes (issue #19: a US roundabout marked LEFT, drawn clockwise as 33)
             if (roundaboutType >= 0) {
