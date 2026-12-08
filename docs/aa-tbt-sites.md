@@ -1,46 +1,69 @@
-# The Android Auto patch as a relocatable recipe
+# The Android Auto patch as relocatable recipes
 
 `projection-tbt/recipes/aa-tbt.sites` is the turn-by-turn patch of
 `libautoreceiver_infobank.so`, the same writes and added code as the fixed
 `aa-tbt-48ee793a.recipe`, at places HMG-API finds on each library build by what the code looks
-like (`hmgapi.engine.SiteFind`, `hooks.native_sites`, HMG-API 2.0). HMG-API tries it after the
-fixed recipes, so a build with a fixed recipe keeps using that one.
+like (`hmgapi.engine.SiteFind`, `hooks.native_sites`, HMG-API 2.0). HMG-API tries the fixed
+recipes first, so a build with a fixed recipe keeps using that one, then the relocatable ones in
+order, and uses the first that fits.
 
-## Where it fits
+The added code calls two of the library's STLport string helpers: the constructor from a range
+and the destructor. Builds carry one of two copies of each (the compiler inlined them
+differently), and a site matches one shape of code, so each combination is a recipe of its own:
+
+| Recipe | Constructor | Destructor |
+|---|---|---|
+| `aa-tbt.sites` | the `48ee793a` copy | the `48ee793a` copy |
+| `aa-tbt-dtor2.sites` | the `48ee793a` copy | the other copy |
+| `aa-tbt-ctor2.sites` | the other copy | the `48ee793a` copy |
+| `aa-tbt-both2.sites` | the other copy | the other copy |
+
+The last three are generated from `aa-tbt.sites` by `projection-tbt/tools/aa-sites/gen.py`
+(edit `aa-tbt.sites`, then run it; its `test.sh` fails if they're out of date). The other copies
+take the same arguments and leave the string the same way: the constructor is
+`(this, first, last)` into a string whose buffer pointers the caller has already set, the
+destructor `(this)` frees a heap buffer and leaves the short one.
+
+## Where they fit
 
 Checked against every Gen5W build of the library in the firmware packages we have (one build per
-package, 10 builds in all; packages the server hadn't read yet aren't counted):
+package, 10 builds in all; packages the server hadn't read yet aren't counted). Exactly one
+relocatable recipe fits each build; the other three are refused.
 
-| md5 starts | Packages | Fixed recipe | `aa-tbt.sites` | Cars |
+| md5 starts | Packages | Fixed recipe | Relocatable recipe | Cars |
 |---|---|---|---|---|
-| `48ee793a` | 156 | yes | fits (same writes as the fixed one) | most US, Canadian and Korean cars, EV6 US 260903 |
-| `c35367d5` | 14 | no | **fits** | US 2020–21: Ioniq Electric, Ioniq Hybrid and Plug-in, Kona Electric, Palisade, Santa Fe PHEV |
-| `139270c8` | 8 | no | **fits** | Middle East: Kona Electric, Tucson, Elantra N, Kona N, Palisade |
-| `7f8fbddd` | 5 | no | **fits** | Brazil: Creta, Kona Electric, Palisade |
-| `08779e22` | 1 | no | **fits** | Ioniq 5 Canada (an older build) |
-| `a0bea1c4` | 1 | yes | no (its string constructor differs) | Ioniq 5 Canada 260206 |
-| `c4fbccdf` | 8 | no | no (string helpers differ) | Middle East and India: G70, Tucson, Venue, Exter, i20 |
-| `9ee6c1d4` | 8 | no | no (string helpers differ) | Middle East: Carnival, K8, Telluride |
-| `90e39902` | 2 | no | no (its string destructor differs) | G70 US and Canada 260903 |
-| `4833dde6` | 1 | no | no (its string constructor differs) | Ioniq 5 Canada (an old build) |
+| `48ee793a` | 156 | yes | `aa-tbt.sites` (same writes as the fixed one) | most US, Canadian and Korean cars, EV6 US 260903 |
+| `c35367d5` | 14 | no | **`aa-tbt.sites`** | US 2020–21: Ioniq Electric, Ioniq Hybrid and Plug-in, Kona Electric, Palisade, Santa Fe PHEV |
+| `139270c8` | 8 | no | **`aa-tbt.sites`** | Middle East: Kona Electric, Tucson, Elantra N, Kona N, Palisade |
+| `7f8fbddd` | 5 | no | **`aa-tbt.sites`** | Brazil: Creta, Kona Electric, Palisade |
+| `08779e22` | 1 | no | **`aa-tbt.sites`** | Ioniq 5 Canada (an older build) |
+| `c4fbccdf` | 8 | no | **`aa-tbt-both2.sites`** | Middle East and India: G70, Tucson, Venue, Exter, i20 |
+| `9ee6c1d4` | 8 | no | **`aa-tbt-both2.sites`** | Middle East: Carnival, K8, Telluride |
+| `90e39902` | 2 | no | **`aa-tbt-dtor2.sites`** | G70 US and Canada 260903 |
+| `4833dde6` | 1 | no | **`aa-tbt-ctor2.sites`** | Ioniq 5 Canada (an old build) |
+| `a0bea1c4` | 1 | yes | `aa-tbt-ctor2.sites` (its fixed recipe is used) | Ioniq 5 Canada 260206 |
 
 `dbfe7bd2` (Ioniq 6 Canada 260206, US 260903) wasn't among the packages read; it has its fixed
-recipe.
+recipe. Three older system images that some packages carry beside the current one also resolve,
+each with one recipe.
 
 ## How it was checked
 
 - On `48ee793a`, the recipe `SiteFind` resolves is the fixed recipe line for line: the same
   verify regions and md5s, the same writes, the same five import slots and the same added code.
+- On `a0bea1c4`, the resolved recipe matches the hand-ported fixed one in every write and slot
+  but the constructor: the hand port carries its own copy of the `48ee793a` constructor in the
+  added code, the relocatable recipe calls the library's own.
+- On all 13 copies of the library, the constructor and destructor each recipe resolves to are the
+  ones the library's own `std::string` copy constructor and `RadioUtil::releaseRadioStationInfo()`
+  call.
 - Each site matches exactly once on every build it fits, with only the PC-relative calls in it
   left out of the comparison. The branch point in `NavigationStatusEndpoint::routeMessage()`,
   stack offsets included, is byte for byte the same on all ten builds.
 - Where a site isn't there, `SiteFind` refuses the whole recipe: it never writes on a partial
   match.
-- Not yet checked on a car with one of the four new builds: if you have one, a drive with
-  Android Auto directions on the cluster is the test.
+- Not yet checked on a car with one of the new builds: if you have one, a drive with Android
+  Auto directions on the cluster is the test.
 
-## The rest
-
-The five builds it doesn't fit have different copies of the two STLport string helpers the
-added code calls. A second relocatable recipe with sites for those copies would cover them;
-HMG-API tries the recipes in order, so it can sit beside this one.
+Which cars can use it also depends on HMG-API's hook maps for their firmware and on the mod's
+`system` list; a build covered here still needs those.

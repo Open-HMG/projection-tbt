@@ -373,7 +373,10 @@
     },
     "native_sites": {
       "libautoreceiver_infobank.so": [
-        "recipes/aa-tbt.sites"
+        "recipes/aa-tbt.sites",
+        "recipes/aa-tbt-dtor2.sites",
+        "recipes/aa-tbt-ctor2.sites",
+        "recipes/aa-tbt-both2.sites"
       ]
     }
   }
