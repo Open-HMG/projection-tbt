@@ -20,6 +20,40 @@ final class AaDump {
     /** Android Auto's maneuver types (NavigationManeuver) that go round clockwise: left-hand traffic */
     static final int RB_CW = 32, RB_CW_ANGLE = 33, RB_ENTER_CW = 43, RB_EXIT_CW = 44;
 
+    /** Android Auto's depart maneuver (the route's first step) */
+    static final int DEPART = 1;
+
+    /** the step's road text (field 2, its field 1), or null */
+    static String road(byte[] step) {
+        byte[] r = step == null ? null : field(step, 2);
+        byte[] t = r == null ? null : field(r, 1);
+        if (t == null) return null;
+        try {
+            return new String(t, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException x) {
+            return null;
+        }
+    }
+
+    private static final String[] HEADS = { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
+
+    /**
+     * Maps' depart text when the car isn't on the route yet, "Head west" (English, 8
+     * directions; 5,498 logged depart messages, 2 drivers): the direction, degrees clockwise
+     * from north. -1 for anything else ("toward Oak Ave", once the car is on the route, or
+     * another language).
+     */
+    static int headBearing(String s) {
+        if (s == null || !s.startsWith("Head ")) return -1;
+        int end = 5;
+        while (end < s.length() && Character.isLetter(s.charAt(end))) end++;
+        String w = s.substring(5, end);
+        for (int i = 0; i < HEADS.length; i++) {
+            if (HEADS[i].equals(w)) return i * 45;
+        }
+        return -1;
+    }
+
     /** whether this maneuver type is a clockwise roundabout (left-hand traffic) */
     static boolean clockwise(int type) {
         return type == RB_CW || type == RB_CW_ANGLE || type == RB_ENTER_CW || type == RB_EXIT_CW;

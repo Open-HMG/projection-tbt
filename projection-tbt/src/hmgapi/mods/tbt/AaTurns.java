@@ -112,6 +112,23 @@ final class AaTurns {
      */
     boolean heard;
     /**
+     * "Head this way": Maps' depart step while the car isn't on the route yet ("Head west"),
+     * with standard turns. The car's navigation shows its type 2 then, with no distance and
+     * the bar off, its arrow the way to head relative to the car, turning as the car does
+     * (a Creta Electric, 8 Dec 2026: 270 with the car facing west for a route heading south,
+     * then 292.5, 315, 337.5 and 0 as it turned, then the first maneuver). Here: Maps'
+     * direction less the car's heading (CarSide.heading), in its 22.5 degree steps, checked
+     * every HEAD_TICK_MS. Android Auto's library sends the step as a straight with 0 m, so
+     * without this the cluster kept what it had (154 s parked at one route's start).
+     */
+    static final int TYPE_HEAD = 2;
+    static final float HEAD_STEP = 22.5f;
+    static final long HEAD_TICK_MS = 1000;
+    /** the depart step's direction (degrees clockwise from north); -1: the step isn't a "Head ..." */
+    int departBearing = -1;
+    /** the arrow of "Head this way" on the cluster now; -1: not shown */
+    float headShown = -1f;
+    /**
      * A turn came in (and went to the cluster, or would have before guidance was active), for
      * this route: sent again when guidance becomes active, forgotten when the route ends.
      */
@@ -254,6 +271,8 @@ final class AaTurns {
                 lanesLast = false;
                 byte[] step = AaDump.step(AaDump.message(str, 'S'));
                 stepType = AaDump.maneuverType(step);
+                departBearing = stepType == AaDump.DEPART ? AaDump.headBearing(AaDump.road(step)) : -1;
+                head();
                 if (AaDump.clockwise(stepType)) clockwiseSeen = true;
                 // the step's lanes with every arrow (LaneFrame), or none: what the lane strip shows for it
                 laneFromDump = step != null;
@@ -487,7 +506,7 @@ final class AaTurns {
             // Auto's next resend (ch0iiih's 0.1.56)
             if (starting) {
                 cancelEnd();
-                if (hasTurn) sendTurn();
+                if (!head() && hasTurn) sendTurn();
                 sendRemain();
             }
             return;
@@ -546,8 +565,55 @@ final class AaTurns {
         if (shown && road != null) sendTurn();
     }
 
+    /**
+     * "Head this way" (TYPE_HEAD), while it applies: sent when its arrow changes, checked again
+     * every HEAD_TICK_MS. True while it's what the turn display shows.
+     */
+    boolean head() {
+        handler.removeCallbacks(headTick);
+        int h = car == null ? -1 : car.heading();
+        if (!standardTurns || !navLive || rerouteShown || departBearing < 0) {
+            headShown = -1f;
+            return false;
+        }
+        if (h < 0) {
+            // no heading yet, or none for a while: what's shown stays, asked again
+            handler.postDelayed(headTick, HEAD_TICK_MS);
+            return headShown >= 0f;
+        }
+        float dir = headDir(departBearing, h);
+        if (dir != headShown) {
+            if (headShown < 0f) Log.i("HMG-API", "[projection-tbt] AA: head this way, " + departBearing + " degrees with the car at " + h);
+            headShown = dir;
+            stopGlide();
+            nearNow = false;
+            sentType = -1;
+            long n = SystemClock.elapsedRealtime();
+            cluster.tbtInfo(TYPE_HEAD, 0, dir, 0f, 0, 0, Cluster.UNIT_M, 0, BAR_OFF);
+            trap(TYPE_HEAD, 0, BAR_OFF, n);
+        }
+        handler.postDelayed(headTick, HEAD_TICK_MS);
+        return true;
+    }
+
+    final Runnable headTick = new Runnable() {
+        @Override
+        public void run() {
+            head();
+        }
+    };
+
+    /** the way to head relative to the car (degrees clockwise), on the car's 22.5 degree steps */
+    static float headDir(int bearing, int heading) {
+        int rel = ((bearing - heading) % 360 + 360) % 360;
+        return Math.round(rel / HEAD_STEP) * HEAD_STEP % 360f;
+    }
+
     /** The car's navigation took over (focus native), or the route ended: forget the turn. */
     void stop() {
+        departBearing = -1;
+        headShown = -1f;
+        handler.removeCallbacks(headTick);
         distanceCame();
         distanceless = false;
         trap(0, 0, -1, SystemClock.elapsedRealtime());
@@ -598,6 +664,7 @@ final class AaTurns {
     void sendTurn() {
         if (!navLive || rerouteShown) return;   // "Recalculating..." stays until the new route's turn
         cancelEnd();
+        if (head()) return;   // "Head this way" stays until Maps' first maneuver
         if (awaitingDistance) return;   // a new maneuver: its own distance comes in a moment
         if (distanceless) return;   // a step without a distance: what's shown stays
         if (!hasTurn) return;   // a distance before this route's first turn: nothing to put it on

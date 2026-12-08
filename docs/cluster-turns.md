@@ -133,6 +133,21 @@ CarPlay: a start of route with "0", or a new current maneuver whose first figure
 sent either, and a new current maneuver no longer keeps the last one's formatted distance
 (item 11): its own comes, or its meters, as for the meters before (issue #24).
 
+## Head this way
+
+With the car's own format, at a route's start before the car is on the route, Maps' first
+step is "Head west" (one of 8 directions; once the car is on it, "toward <road>" and gone
+within 2 s). The car's navigation shows "Head this way" then: its type 2, no distance, the
+bar off, the arrow the way to head relative to the car, turning as the car turns (a Creta
+Electric, 8 Dec 2026: 270 with the car facing west for a route south, then 292.5, 315,
+337.5 and 0 as it turned, then the first maneuver). The mod sends the same: Maps' direction
+less the car's heading (its `NAVI_GPS_CHANGED` broadcast), on 22.5 degree steps, checked each
+second, until Maps' first maneuver. Android Auto's library passes the step on as a straight
+with 0 m, so before this the cluster showed a straight card, whichever way the route went
+(154 s at one parked start). Maps in another language, or no heading from the car: as before.
+AR HUD cars get it too (the car's navigation sends the same type to its turn display); not
+tested on one.
+
 ## The end of guidance
 
 With the car's own format: when Maps ends guidance within 100 m of the destination (it does

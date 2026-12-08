@@ -345,6 +345,7 @@ public final class AaTurnsTest {
         trapBar();
         lanes();
         noDistance();
+        headThisWay();
         awayFromTurn();
         endOfGuidance();
         hudNextTurn();
@@ -584,6 +585,96 @@ public final class AaTurnsTest {
      * A step with no distance: Maps' depart steps leave it out (the library reads 0 m), and a
      * reroute's first maneuver sometimes comes with the depart's. Never a "0 m" card or near view.
      */
+    /** Maps' depart step before the car is on the route ("Head west"): the car's "Head this way" */
+    static void headThisWay() {
+        final int RIGHT = 2, TURN = 4, STRAIGHT = 14, METERS = 1, DEPART = 1, TURN_RIGHT = 8;
+        check("Head: the 8 directions, clockwise from north", AaDump.headBearing("Head north") == 0
+                && AaDump.headBearing("Head northeast") == 45 && AaDump.headBearing("Head southeast") == 135
+                && AaDump.headBearing("Head west") == 270 && AaDump.headBearing("Head northwest on MG Rd") == 315);
+        check("Head: anything else isn't one", AaDump.headBearing("toward Double Rd") == -1
+                && AaDump.headBearing("Head westward") == -1 && AaDump.headBearing("Dirigete al oeste") == -1
+                && AaDump.headBearing(null) == -1);
+        check("the arrow: Maps' direction less the car's heading, on 22.5 steps",
+                AaTurns.headDir(180, 270) == 270f && AaTurns.headDir(180, 250) == 292.5f
+                        && AaTurns.headDir(180, 185) == 0f && AaTurns.headDir(0, 350) == 0f && AaTurns.headDir(90, 0) == 90f);
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 0f;
+        heading = 270;   // parked facing west, the route heads south (as on the Creta, 8 Dec 2026)
+        AaTurns t = own(h, true);
+        calls();
+        t.nextTurn(Dumps.step(DEPART, "Head south"), 0, 33, 0, 0);
+        t.nextTurn("Head south", 3, STRAIGHT, -1, -1);   // the library's form of the step
+        t.nextTurnDistance(0, 0, 0, METERS);
+        String g = calls();
+        check("route start, facing west for a route south: Head this way to the left (270), no distance, bar off: " + g,
+                g.contains("tbt 2 0 270.0 0.0 0 0 0 0 -1") && !g.contains("tbt 65") && !g.contains("tbt 13"));
+        h.advance(1000);
+        g = calls();
+        check("the car hasn't moved: nothing again: " + g, !g.contains("tbt"));
+        heading = 250;
+        h.advance(1000);
+        g = calls();
+        check("the car turns left: the arrow follows (292.5): " + g, g.contains("tbt 2 0 292.5 0.0"));
+        t.nextTurn(Dumps.step(DEPART, "Head south"), 0, 33, 0, 0);
+        t.nextTurn("Head south", 3, STRAIGHT, -1, -1);
+        t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("Android Auto's resend: nothing again: " + g, !g.contains("tbt"));
+        heading = 180;
+        h.advance(1000);
+        g = calls();
+        check("on the route's heading: straight on (0): " + g, g.contains("tbt 2 0 0.0 0.0"));
+        t.nextTurn(Dumps.step(TURN_RIGHT, "Oak Ave"), 0, 33, 0, 0);
+        t.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
+        t.nextTurnDistance(120, 10, 120, METERS);
+        g = calls();
+        check("Maps' first maneuver: shown as before (near at 120 m): " + g, g.contains("tbt 13 0 90.0 120.0 0 0 0"));
+        heading = 90;
+        h.advance(3000);
+        g = calls();
+        check("...and Head this way is over: " + g, !g.contains("tbt 2 "));
+        t.status(2);
+
+        // on the route already ("toward ..."), no heading, or not the car's own format: as before
+        c = new Cluster();
+        t = own(h, true);
+        calls();
+        t.nextTurn(Dumps.step(DEPART, "toward Double Rd"), 0, 33, 0, 0);
+        t.nextTurn("toward Double Rd", 3, STRAIGHT, -1, -1);
+        t.nextTurnDistance(0, 0, 0, METERS);
+        h.advance(2000);
+        g = calls();
+        check("toward a road (on the route): the straight card with no distance, as before: " + g, g.contains("tbt 65 65535 0.0 -1.0") && !g.contains("tbt 2 "));
+        t.status(2);
+        heading = -1;
+        t = own(h, true);
+        calls();
+        t.nextTurn(Dumps.step(DEPART, "Head south"), 0, 33, 0, 0);
+        t.nextTurn("Head south", 3, STRAIGHT, -1, -1);
+        t.nextTurnDistance(0, 0, 0, METERS);
+        g = calls();
+        check("no heading from the car: the straight card with no distance, as before: " + g, g.contains("tbt 65 65535 0.0 -1.0") && !g.contains("tbt 2 "));
+        heading = 0;
+        h.advance(1000);
+        check("...until it comes: then Head this way (180)", calls().contains("tbt 2 0 180.0 0.0"));
+        t.status(2);
+        AaTurns p = new AaTurns(new android.content.Context(), c, h);
+        p.car = side();
+        p.status(1);
+        calls();
+        p.nextTurn(Dumps.step(DEPART, "Head south"), 0, 33, 0, 0);
+        p.nextTurn("Head south", 3, STRAIGHT, -1, -1);
+        p.nextTurnDistance(0, 0, 0, METERS);
+        h.advance(1000);
+        check("projection icons (not the car's own format): no Head this way", !calls().contains("tbt 2 "));
+        p.status(2);
+        heading = -1;
+        kmh = Float.NaN;
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
     static void noDistance() {
         final int RIGHT = 2, TURN = 4, METERS = 1, DEPART = 1;
         Car.unit = Car.DISTANCE_KM;
