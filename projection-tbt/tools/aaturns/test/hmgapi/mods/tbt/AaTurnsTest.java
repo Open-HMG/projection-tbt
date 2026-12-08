@@ -75,7 +75,8 @@ public final class AaTurnsTest {
 
         String lanes = "02" + "01aabbcc" + "02000000";
         t.nextTurn(lanes, 0, 34, 0, 0);
-        expect("lanes 1.5 km out: held back (they show from 25 s ahead, 500 m with no speed)");
+        expect("lanes, the car's own format off: the library's frame at once, as before (count, a free byte, lane types; arrows from byte 19)",
+                "lanes f102000102" + "0000000000000000000000000000" + "aabbcc");
         t.nextTurn(lanes, 0, 34, 0, 0);
         expect("same lanes: not resent");
         t.nextTurn("02zz", 0, 34, 0, 0);
@@ -84,10 +85,8 @@ public final class AaTurnsTest {
         t.nextTurn("Oak Ave", LEFT, 64, 270, TURN | 255 << 8);
         t.nextTurnDistance(800, 0, 500, MILES | 0x200);
         t.nextTurnDistance(90, 9, 295000, FEET);
-        expect("distance between the turns ahead and their end: HUD list gets the next turn; 90 m: the lanes (no navigation"
-                + " message: the library's frame: count, a free byte, lane types; arrows from byte 19)",
-                "tbt 67 65535 90.0 295.0 0 0 3 32 0", "hud f202434600" + utf16("Main St"), "2c 3 0 295 0 0 0 0 0 0",
-                "lanes f102000102" + "0000000000000000000000000000" + "aabbcc");
+        expect("distance between the turns ahead and their end: HUD list gets the next turn",
+                "tbt 67 65535 90.0 295.0 0 0 3 32 0", "hud f202434600" + utf16("Main St"), "2c 3 0 295 0 0 0 0 0 0");
         t.nextTurn(null, 0, 67, 0, 1);
         expect("end of the turns ahead: the cluster's list", "list {1 70 270 [Oak Ave] [] " + (800 / 1609f) + " 2}");
         t.nextTurnDistance(80, 8, 262000, FEET);
@@ -981,6 +980,29 @@ public final class AaTurnsTest {
                         && java.util.Arrays.toString(AaTurns.remainOf(25f, Cluster.UNIT_KM)).equals("[25, 1, 15, 0]")
                         && java.util.Arrays.toString(AaTurns.remainOf(0.3f, Cluster.UNIT_MI)).equals("[0, 2, 3, 0]")
                         && java.util.Arrays.toString(AaTurns.remainOf(450f, Cluster.UNIT_FT)).equals("[450, 3, 0, 0]"));
+        // the car's own format on, but no navigation message (a recipe that sends no dump): the
+        // library's frame, in the lane window with the distance beside it
+        c.calls.clear();
+        AaTurns nd = own(new Handler(), true);
+        nd.nextTurn("Pine Rd", LEFT, TURN, -1, 0);
+        nd.nextTurn("02" + "01aabbcc" + "02000000", 0, 34, 0, 0);
+        g = calls();
+        check("no navigation message, 1 km out: the library's lanes held back: " + g, !g.contains("lanes f102"));
+        nd.nextTurnDistance(300, 15, 300, METERS);
+        g = calls();
+        check("300 m: the library's frame, 300 beside it: " + g,
+                g.contains("lanes f102000102" + "0000000000000000000000000000" + "aabbcc") && g.contains("remain 300 0 0 0"));
+        // and off, with a navigation message: the library's frame at once, the message's lanes unused
+        c.calls.clear();
+        AaTurns off = own(new Handler(), true);
+        off.standardTurns = false;
+        off.nextTurn(Dumps.step(7, "Oak Ave", new int[] { L, 1 }, new int[] { S, 1, L, 0 }), 0, 33, 0, 0);
+        off.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
+        off.nextTurnDistance(900, 45, 900, METERS);
+        off.nextTurn("02" + "01070000" + "02010700", 0, 34, 0, 0);
+        g = calls();
+        check("the car's own format off: no LaneFrame, no distance beside the lanes, the library's frame as it comes: " + g,
+                g.contains("lanes f102000102" + "0000000000000000000000000000" + "0700000107") && !g.contains("remain") && !g.contains("090c"));
         check("lanesSpan: 72 km/h 500, 18 km/h 200, 200 km/h 1000, none 500",
                 AaTurns.lanesSpan(72f) == 500 && AaTurns.lanesSpan(18f) == 200 && AaTurns.lanesSpan(200f) == 1000
                         && AaTurns.lanesSpan(Float.NaN) == 500);

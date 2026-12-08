@@ -182,10 +182,9 @@ public final class CpTurnsTest {
         t.lanes(lanes);
         StringBuilder z = new StringBuilder();
         for (int k = 0; k < 14; k++) z.append("00");
-        expect("lanes, every arrow (LaneFrame): straight grey; right + slight right as one arrow, right (highlighted, the one"
-                + " recommended lane) blue, slight right grey",
-                "lanes " + Cluster.hex(hmgapi.mods.tbt.LaneFrame.frame(new int[][] { { 1 }, { 5, 3 } }, new boolean[][] { { false }, { true, false } })));
-        check("...that frame: two lanes, status 3 and 0b1011 (slight right grey, right blue), arrows 01 and 21 18",
+        expect("lanes, the car's own format off: the build's frame at once, as before: straight; right + slight right highlighted",
+                "lanes f102000102" + z + "0100000302");
+        check("with it on, LaneFrame (every arrow): two lanes, status 3 and 0b1011 (slight right grey, right blue), arrows 01 and 21 18",
                 Cluster.hex(hmgapi.mods.tbt.LaneFrame.frame(new int[][] { { 1 }, { 5, 3 } }, new boolean[][] { { false }, { true, false } }))
                         .equals("f10200030b" + z + "0100002118"));
 
@@ -801,7 +800,7 @@ public final class CpTurnsTest {
         android.os.Handler h = new android.os.Handler();
         kmh = 72f;
         CpTurns t = cp(true, h);
-        t.standardTurns = false;   // every car, whatever the setting
+        // with the car's own format on (off: the build's frame at once, as before)
         t.maneuver(maneuver(0, 1, 0, 0, -90, "Oak Ave", 900));
         t.routeGuidance(at(900, 0));
         c.calls.clear();

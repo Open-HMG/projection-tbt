@@ -263,7 +263,7 @@ public final class Tbt extends ModEntry {
         mod.hook(cl, "gpm.receiver.send_navigation_focus", new OnTurns() {
             @Override
             void run(AaTurns t, Object[] a) {
-                if (a[0].equals(Points.get(cl, "gpm.receiver.focus_native", null))) t.focusNative();
+                if (a[0].equals(Points.get(cl, "gpm.receiver.focus_native", null))) t.stop();
             }
 
             @Override

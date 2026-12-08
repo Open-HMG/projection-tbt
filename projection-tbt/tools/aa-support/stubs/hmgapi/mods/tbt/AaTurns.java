@@ -19,6 +19,5 @@ final class AaTurns {
     }
     void status(int status) { calls.add("status " + status); }
     void stop() { calls.add("stop"); }
-    void focusNative() { calls.add("stop"); }
     void end() { calls.add("end"); }
 }

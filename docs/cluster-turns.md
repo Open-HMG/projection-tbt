@@ -247,8 +247,12 @@ the cluster draws an empty box there. Measured in parked tests on a Creta Electr
 
 CarPlay's lanes (LaneGuidance, each lane's angles and the highlighted ones) go through the same
 frame and window, on the iPhone's meters to the maneuver; a U-turn lane is the U-turn arrow for
-the traffic side. When the iPhone sends no meters, the lanes show at once, as before. Every car,
-whatever the setting.
+the traffic side. When the iPhone sends no meters, the lanes show at once, as before.
+
+All of this is with "Turns in the car's own format" on. Off, both phones' lanes go out as before:
+the library's frame (Android Auto) and the build's (CarPlay), one status per lane (1, or 2
+recommended) with the first arrow shown, at once. That frame has been on US and Korean cars;
+the two-bit frame has only been checked on a Creta Electric's cluster so far.
 
 ## Checking on a car
 

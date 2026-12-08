@@ -253,11 +253,15 @@ final class CpTurns {
      * (LaneFrame, as Android Auto's: two status bits per arrow, the car navigation's combined
      * arrows; one recommended lane blue, several white, the rest grey). The build's frame gave
      * each lane one status, so only its first arrow showed. It shows as the window allows
-     * (showLanes).
+     * (showLanes). Without standard turns, the build's frame at once, as before (libraryLanes).
      */
     void lanes(Iap2NotiMsg msg) {
         Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
         if (g == null) return;
+        if (!standardTurns) {
+            libraryLanes(g);
+            return;
+        }
         Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
         for (int k = 0; k < g.getItemCnt(); k++) {
             Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
@@ -269,6 +273,74 @@ final class CpTurns {
         for (int k = 0; k < n; k++) lane(lanes[k], laneSide, shapes, lit, k);
         laneWant = LaneFrame.frame(shapes, lit);
         remain(showLanes());
+    }
+
+    /**
+     * Without standard turns: the build's lane frame (its applyLanes), one status per lane (1,
+     * or 2 highlighted) and up to 3 whole arrows, sent at once. LaneFrame has only been checked
+     * on a Creta Electric's cluster; this frame has been on US and Korean cars.
+     */
+    void libraryLanes(Iap2NotiMsg.Iap2ObjGroup g) {
+        int[] status = new int[8], a = new int[8], b = new int[8], c = new int[8];
+        int n = 0;
+        Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
+        for (int k = 0; k < g.getItemCnt(); k++) {
+            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
+            if (it != null && it.getItemParamType() == 13 && it.getItemId() == 2) lanes = it.getItemGroupArray();
+        }
+        if (lanes != null) {
+            for (int k = 0; k < lanes.length && n < 8; k++) {
+                int[] one = laneOne(lanes[k]);
+                status[n] = one[0];
+                a[n] = one[1];
+                b[n] = one[2];
+                c[n] = one[3];
+                n++;
+            }
+        }
+        byte[] f = new byte[81];
+        f[0] = (byte) 0xF1;
+        f[1] = (byte) n;
+        for (int k = 0; k < n; k++) {
+            f[k + 3] = (byte) status[k];
+            f[k * 3 + 19] = (byte) a[k];
+            f[k * 3 + 20] = (byte) b[k];
+            f[k * 3 + 21] = (byte) c[k];
+        }
+        cluster.laneInfo(f);
+    }
+
+    /** the build's one lane: {status (1, or 2 highlighted), up to 3 arrow icons} */
+    static int[] laneOne(Iap2NotiMsg.Iap2ObjGroup g) {
+        int[] r = new int[4];
+        r[0] = 1;
+        if (g == null) return r;
+        int[] angles = null, highlight = null;
+        for (int k = 0; k < g.getItemCnt(); k++) {
+            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
+            if (it == null) continue;
+            int t = it.getItemParamType();
+            if (t != 5 && t != 8) continue;
+            int[] v = it.getItemIntArray();
+            if (v == null || v.length == 0) continue;
+            int id = it.getItemId();
+            if (id == 1) {
+                if (v[0] == 2) r[0] = 2;
+            } else if (id == 2) {
+                angles = v;
+            } else if (id == 3) {
+                highlight = v;
+            }
+        }
+        if (highlight != null && highlight.length > 0) r[0] = 2;
+        if (angles != null) {
+            int n = 0;
+            for (int k = 0; k < angles.length && n < 3; k++) {
+                int icon = laneIcon(angles[k]);
+                if (icon != 0) r[1 + n++] = icon;
+            }
+        }
+        return r;
     }
 
     /** Android Auto's lane shapes (LaneFrame) by the cluster's whole arrow (laneIcon): U-turn by the traffic side */

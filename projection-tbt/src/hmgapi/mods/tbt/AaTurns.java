@@ -274,10 +274,13 @@ final class AaTurns {
                 departBearing = stepType == AaDump.DEPART ? AaDump.headBearing(AaDump.road(step)) : -1;
                 head();
                 if (AaDump.clockwise(stepType)) clockwiseSeen = true;
-                // the step's lanes with every arrow (LaneFrame), or none: what the lane strip shows for it
-                laneFromDump = step != null;
-                if (step != null) laneWant = LaneFrame.of(AaDump.lanes(step));
-                remain(showLanes(SystemClock.elapsedRealtime()));
+                // with standard turns, the step's lanes with every arrow (LaneFrame), or none: what
+                // the lane strip shows for it
+                if (standardTurns) {
+                    laneFromDump = step != null;
+                    if (step != null) laneWant = LaneFrame.of(AaDump.lanes(step));
+                    remain(showLanes(SystemClock.elapsedRealtime()));
+                }
             }
             return;
         }
@@ -285,6 +288,10 @@ final class AaTurns {
             lanesNow = str;
             laneTurn = turnId;
             lanesLast = true;
+            if (!standardTurns) {   // the library's lane frame as it comes, as before (checked on US and Korean cars)
+                sendLanes(str);
+                return;
+            }
             if (!laneFromDump) {   // no navigation message to read them from: the library's lane frame
                 byte[] f = libraryLanes(str);
                 if (f != null) laneWant = f;
@@ -622,13 +629,13 @@ final class AaTurns {
         return Math.round(rel / HEAD_STEP) * HEAD_STEP % 360f;
     }
 
-    /** The car's navigation took over (focus native), or the route ended: forget the turn. */
-    /** The car's navigation took the cluster (focus native): no arrival screen or compass over its turns either. */
-    void focusNative() {
-        cancelEnd();
-        stop();
-    }
-
+    /**
+     * The car's navigation took over (focus native), or the route ended: forget the turn. A
+     * running arrival screen stays: Maps gives the focus back 0.1-0.2 s after every route it
+     * ended at the destination (Creta Electric, India: both logged arrivals), so a focus native
+     * isn't the car's navigation taking over. The arrival screen ends by itself after
+     * EndScreen's 8 s.
+     */
     void stop() {
         departBearing = -1;
         headShown = -1f;
@@ -1371,6 +1378,20 @@ final class AaTurns {
     }
 
     // ---- lanes: "nn" lane count, then per lane 8 hex digits (type, then 3 arrow bytes)
+
+    /**
+     * Without standard turns: the library's lane frame, sent as it comes. LaneFrame's two
+     * status bits per arrow and its combined arrows have only been checked on a Creta
+     * Electric's cluster; this frame has been on US and Korean cars.
+     */
+    void sendLanes(String s) {
+        if (s == null) s = "";
+        if (s.equals(laneKey)) return;
+        byte[] f = libraryLanes(s);
+        if (f == null) return;
+        cluster.laneInfo(f);
+        laneKey = s;
+    }
 
     /** the library's lane frame for its lane string (one status per lane, its first arrow shown); null if bad */
     static byte[] libraryLanes(String s) {
