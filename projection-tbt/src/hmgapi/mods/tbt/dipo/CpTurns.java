@@ -114,7 +114,7 @@ final class CpTurns {
 
     void readRoute(int id, Iap2NotiMsg msg) {
         Update u = updates.get(id);
-        int[] previous = u == null ? null : u.list;
+        int[] previous = u != null && guiding(u) ? u.list : null;
         if (u == null) {
             u = new Update(id, msg);
             updates.put(id, u);
@@ -124,9 +124,11 @@ final class CpTurns {
         LinkedHashMap<Integer, Maneuver> m = maneuvers.get(id);
         if (m != null) {
             boolean hasSelection = u.list != null && u.list.length > 0;
-            if (!guiding(u) || !hasSelection) {
+            // A metadata-only update can inherit a stopped state or an empty selection.
+            // It does not retire the fragments staged since the actual boundary.
+            if (u.retiresArtwork) {
                 forgetAheadArtwork(m);
-            } else if (previous != null && previous != u.list) {
+            } else if (guiding(u) && hasSelection && previous != null && previous.length > 0 && previous != u.list) {
                 // Retire a departing head and the old successors that left their role.
                 // An unrelated head retires the whole old selection, including reused indices.
                 // Independently addressed details can arrive before their new selection.
@@ -135,7 +137,7 @@ final class CpTurns {
                 for (int k = headChanged ? 0 : 1; k < previous.length; k++) {
                     int index = previous[k];
                     Maneuver x = m.get(index);
-                    if (x != null && (k == 0 || newRoute || !selectedAhead(u.list, index))) x.aheadExit = null;
+                    if (x != null && (k == 0 || newRoute || !selectedAhead(u.list, index))) x.retireArtwork();
                 }
             }
         }
@@ -159,7 +161,7 @@ final class CpTurns {
 
     static void forgetAheadArtwork(LinkedHashMap<Integer, Maneuver> m) {
         if (m != null) {
-            for (Maneuver x : m.values()) x.aheadExit = null;
+            for (Maneuver x : m.values()) x.retireArtwork();
         }
     }
 
@@ -948,7 +950,7 @@ final class CpTurns {
         // independently recognizable turn need not wait for its interval.
         if (isUpcoming(next) || (next != null && next.hasType && next.aheadDistance < 0
                 && icon(next.type, next.side, next.junction, next.aheadAngle(), 1) >= 64))
-            return aheadIcon(next.type, next.side, next.junction, next.aheadAngle());
+            return next.artworkIcon();
         return 0;
     }
 
@@ -1092,7 +1094,7 @@ final class CpTurns {
             Maneuver x = m.get(list[k]);
             if (list[k] == list[0] || !isUpcoming(x)) continue;
             Cluster.Turn t = new Cluster.Turn();
-            t.type = aheadIcon(x.type, x.side, x.junction, x.aheadAngle());
+            t.type = x.artworkIcon();
             t.direction = 0;
             t.traffic = 0;
             t.no = n + 1;
@@ -1150,6 +1152,8 @@ final class CpTurns {
         boolean visible, lanesShown, supports;
         /** the phone sent its meters to the next maneuver (item 10) */
         boolean hasNext;
+        /** This packet explicitly ended guidance or withdrew the selection. */
+        boolean retiresArtwork;
 
         /** as DiPO: a component id of 0 or less starts with nothing set (not even the defaults) */
         Update(int id, Iap2NotiMsg msg) {
@@ -1170,6 +1174,7 @@ final class CpTurns {
             distLeftUnits = 0;
             distNext = 0;
             hasNext = false;
+            retiresArtwork = false;
             nextStr = "";
             nextUnits = 0;
             list = null;
@@ -1184,10 +1189,12 @@ final class CpTurns {
 
         /** the fields this message carries (by iAP2 type: 1/5 uint8/16, 2/6 uint32, 3/7 uint64, 8 enum, 9 bool, 10 string) */
         void read(int id, Iap2NotiMsg msg) {
+            retiresArtwork = false;
             Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
             if (g == null) return;
             int head = list == null || list.length == 0 ? -1 : list[0];
             boolean next = false;
+            boolean stateSent = false, selectionSent = false;
             for (int k = 0; k < g.getItemCnt(); k++) {
                 Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
                 int item = it.getItemId(), n = it.getItemObjCount();
@@ -1197,6 +1204,7 @@ final class CpTurns {
                         int[] v = n > 0 ? it.getItemIntArray() : null;
                         switch (item) {
                             case 13:
+                                selectionSent = true;
                                 if (v != null) {
                                     list = new int[n];
                                     for (int j = 0; j < n; j++) list[j] = v[j];
@@ -1234,7 +1242,7 @@ final class CpTurns {
                         int[] v = it.getItemIntArray();
                         if (v == null) break;
                         switch (item) {
-                            case 1: state = v[0]; break;
+                            case 1: state = v[0]; stateSent = true; break;
                             case 2: maneuverState = v[0]; break;
                             case 9: distLeftUnits = v[0]; break;
                             case 12: nextUnits = v[0]; break;
@@ -1267,6 +1275,7 @@ final class CpTurns {
             // previous maneuver's, so they no longer count (else a new turn starts at the old
             // turn's last few meters, near-turn already)
             int now = list == null || list.length == 0 ? -1 : list[0];
+            retiresArtwork = (stateSent && !guiding(this)) || (selectionSent && (list == null || list.length == 0));
             if (now != head && !next) {
                 distNext = 0;
                 hasNext = false;
@@ -1276,6 +1285,8 @@ final class CpTurns {
 
     /** one maneuver (DiPO e/v) */
     static final class Maneuver {
+        private static final int ARTWORK_TYPE = 1, ARTWORK_SIDE = 2, ARTWORK_JUNCTION = 4;
+
         int index, type, distance, distUnits, side, junction, exit, linkedLane;
         String description, afterRoad, distStr;
         int[] angles;
@@ -1285,6 +1296,8 @@ final class CpTurns {
         int aheadDistance;
         /** Confirmed exit angle for upcoming artwork, including an explicit zero. */
         Integer aheadExit;
+        /** Interpretation fields established for artwork in this lifetime. */
+        private int artworkFields;
         /** a message carried a maneuver type (item 3) */
         boolean hasType;
         /** the upcoming label still belongs to this maneuver's interpretation */
@@ -1308,7 +1321,7 @@ final class CpTurns {
             distance = 0;
             hasDistance = false;
             aheadDistance = -1;
-            aheadExit = null;
+            retireArtwork();
             distStr = "";
             distUnits = 2;
             side = 0;
@@ -1319,12 +1332,18 @@ final class CpTurns {
             linkedLane = 0;
         }
 
+        void retireArtwork() {
+            aheadExit = null;
+            artworkFields = 0;
+        }
+
         /** as DiPO, the exit angle resets with every update (it's only kept if this one carries it) */
         void read(int index, Iap2NotiMsg msg, boolean current) {
             Iap2NotiMsg.Iap2ObjGroup g = msg.getItemGroup();
             this.index = index;
             int previousType = type, previousSide = side, previousJunction = junction;
             boolean hadType = hasType, distanceUpdated = false, roadUpdated = false;
+            int previousArtworkFields = artworkFields;
             exit = 0;
             exitSent = false;
             for (int k = 0; k < g.getItemCnt(); k++) {
@@ -1365,10 +1384,10 @@ final class CpTurns {
                         int[] v = n > 0 ? it.getItemIntArray() : null;
                         if (v == null) break;
                         switch (item) {
-                            case 3: type = v[0]; hasType = true; break;
+                            case 3: type = v[0]; hasType = true; artworkFields |= ARTWORK_TYPE; break;
                             case 7: distUnits = v[0]; break;
-                            case 8: side = v[0]; break;
-                            case 9: junction = v[0]; break;
+                            case 8: side = v[0]; artworkFields |= ARTWORK_SIDE; break;
+                            case 9: junction = v[0]; artworkFields |= ARTWORK_JUNCTION; break;
                         }
                         break;
                     }
@@ -1393,13 +1412,21 @@ final class CpTurns {
                 }
                 hasAheadRoad = false;
             }
-            if (hadType && (previousType != type || previousSide != side || previousJunction != junction))
+            if ((previousType != type && (previousArtworkFields & ARTWORK_TYPE) != 0)
+                    || (previousSide != side && (previousArtworkFields & ARTWORK_SIDE) != 0)
+                    || (previousJunction != junction && (previousArtworkFields & ARTWORK_JUNCTION) != 0))
                 aheadExit = null;
             if (roadUpdated) hasAheadRoad = true;
         }
 
         int aheadAngle() {
             return aheadExit == null ? 0 : aheadExit;
+        }
+
+        int artworkIcon() {
+            // Once used for display, even a defaulted field is part of the live interpretation.
+            artworkFields = ARTWORK_TYPE | ARTWORK_SIDE | ARTWORK_JUNCTION;
+            return aheadIcon(type, side, junction, aheadAngle());
         }
     }
 }

@@ -276,6 +276,7 @@ public final class CpTurnsTest {
         iconFallbacks();
         CpFutureTest.run();
         CpFutureLifetimeTest.run();
+        CpFutureArtworkLifetimeTest.run();
         System.exit(fail);
     }
 
