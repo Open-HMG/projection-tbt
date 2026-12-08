@@ -108,8 +108,8 @@ HMG-API has them:
 
 | For | Points | Where it stands |
 |---|---|---|
-| The distance bar under Android Auto, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `framework.navi_tbt_trap_info.bar_graph_level` | not proposed to HMG-API yet; meanwhile by name (below) |
-| Whether the car has an AR HUD ([docs/cluster-turns.md](docs/cluster-turns.md#without-an-ar-hud)) | `framework.usm_manager.get_hud_ar_view` | not proposed yet; meanwhile by name |
+| The distance bar under Android Auto, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `.new`, `.bar_graph_level` | proposed in Open-HMG/HMG-API#546 (mapped on the Creta Electric India, missing elsewhere until a stock tree or Car Report maps them); meanwhile by name (below) |
+| Whether the car has an AR HUD ([docs/cluster-turns.md](docs/cluster-turns.md#without-an-ar-hud)) | `framework.usm_manager.hud_ar_view` | proposed in Open-HMG/HMG-API#546, as above; meanwhile by name |
 
 Until then these are reached by name, on classes HMG-API's points give, and fail safe (logged,
 the feature off) where a name isn't there:
