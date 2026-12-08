@@ -406,7 +406,7 @@ final class CpTurns {
             return;
         }
         waiting.remove(id);
-        int icon = icon(x.type, x.side, x.junction, x.exit, u.state);
+        int icon = icon(x.type, x.side, x.junction, x.exit, x.exitSent, u.state);
         logTurn(x, icon);
         // StartRoute has no direction: clear the previous app's HUD arrow.
         if (x.type == 11 && icon == 1) hudBlank();
@@ -709,7 +709,16 @@ final class CpTurns {
      * HUD list, the turns ahead and the car's own format all draw the same circulation.
      */
     static int icon(int type, int side, int junction, int exit, int state) {
-        int i = tableIcon(type, side, junction, exit, state);
+        return icon(type, side, junction, exit, false, state);
+    }
+
+    /**
+     * exitSent: the phone sent the exit angle (item 10), so an exit of 0 is "straight on" and not
+     * "no angle" (the parser resets it to 0 on every update): at a roundabout that's its
+     * straight-on exit, not a plain straight arrow.
+     */
+    static int icon(int type, int side, int junction, int exit, boolean exitSent, int state) {
+        int i = tableIcon(type, side, junction, exit, exitSent, state);
         return side == 1 ? clockwise(i) : i;
     }
 
@@ -723,7 +732,7 @@ final class CpTurns {
     }
 
     /** icon(), in the counterclockwise set (the build's table, and the fallbacks added to it) */
-    private static int tableIcon(int type, int side, int junction, int exit, int state) {
+    private static int tableIcon(int type, int side, int junction, int exit, boolean exitSent, int state) {
         switch (type) {
             // Ordinary left/right types carry the direction even when the optional
             // exit angle is absent (the parser resets it to zero on every update).
@@ -767,11 +776,12 @@ final class CpTurns {
             case 9:
                 return side == 0 && junction == 0 && exit == 0 ? 172 : 0;
             // enter / exit a roundabout: the exit's icon from its angle, with or without the
-            // junction flag (Kakao Navi sends neither); straight (65) with no angle, so the
-            // text and distance stay live (it showed nothing). ch0iiih's 0.1.58
+            // junction flag (Kakao Navi sends neither), an angle of 0 the phone sent included
+            // (straight on through it); straight (65) only with no angle, so the text and
+            // distance stay live (it showed nothing). ch0iiih's 0.1.58
             case 6:
             case 7:
-                return exit == 0 ? 65 : roundaboutIcon(exit);
+                return exit == 0 && !exitSent ? 65 : roundaboutIcon(exit);
             case 12: {   // arrive; state 2 (arrived): 3
                 int i = side == 0 && junction == 0 ? 112 : 0;
                 return state == 2 ? 3 : i;
@@ -1004,6 +1014,10 @@ final class CpTurns {
 
     /** an upcoming turn's icon (HUD list and turn list): 65 straight, 66-68 right, 69-71 left, 72/73 U-turn, the rest as icon() */
     static int aheadIcon(int type, int side, int junction, int exit) {
+        return aheadIcon(type, side, junction, exit, false);
+    }
+
+    static int aheadIcon(int type, int side, int junction, int exit, boolean exitSent) {
         if (type == 1) {
             if (exit == -120 && junction == 0) return 69;
             if (exit == -90 && side == 0 && junction == 0) return 70;
@@ -1022,7 +1036,7 @@ final class CpTurns {
         // roundabouts, destinations); straight (65) without one. Never 64: the cluster draws
         // its loading spinner for it, in the turn list and the HUD list (AaTurns.aheadType).
         // ch0iiih's 0.1.58
-        int i = icon(type, side, junction, exit, 1);
+        int i = icon(type, side, junction, exit, exitSent, 1);
         return i >= 64 ? i : 65;
     }
 
@@ -1049,7 +1063,7 @@ final class CpTurns {
             if (x != null && x.afterRoad != null) road = x.afterRoad;
             if (list.length > 1) {
                 Maneuver y = m.get(list[1]);
-                if (y != null && y.distance > 0) next = aheadIcon(y.type, y.side, y.junction, y.exit);
+                if (y != null && y.distance > 0) next = aheadIcon(y.type, y.side, y.junction, y.exit, y.exitSent);
             }
         }
         if (hudType == type && hudNext == next && hudRoad != null && hudRoad.equals(road)) return;
@@ -1196,7 +1210,7 @@ final class CpTurns {
             Maneuver x = m.get(list[k]);
             if (x == null || x.distance <= 0 || n >= count) continue;
             Cluster.Turn t = new Cluster.Turn();
-            t.type = aheadIcon(x.type, x.side, x.junction, x.exit);
+            t.type = aheadIcon(x.type, x.side, x.junction, x.exit, x.exitSent);
             t.direction = 0;
             t.traffic = 0;
             t.no = n + 1;
