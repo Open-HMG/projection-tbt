@@ -8,8 +8,9 @@ recipes first, so a build with a fixed recipe keeps using that one, then the rel
 order, and uses the first that fits.
 
 The added code calls two of the library's STLport string helpers: the constructor from a range
-and the destructor. Builds carry one of two copies of each (the compiler inlined them
-differently), and a site matches one shape of code, so each combination is a recipe of its own:
+and the destructor. Builds carry one of two or three copies of each (the compiler inlined them
+differently), and a site matches one shape of code, so each combination in use is a recipe of
+its own:
 
 | Recipe | Constructor | Destructor |
 |---|---|---|
@@ -17,18 +18,22 @@ differently), and a site matches one shape of code, so each combination is a rec
 | `aa-tbt-dtor2.sites` | the `48ee793a` copy | the other copy |
 | `aa-tbt-ctor2.sites` | the other copy | the `48ee793a` copy |
 | `aa-tbt-both2.sites` | the other copy | the other copy |
+| `aa-tbt-ctor3.sites` | a third copy | the `48ee793a` copy |
 
-The last three are generated from `aa-tbt.sites` by `projection-tbt/tools/aa-sites/gen.py`
+The last four are generated from `aa-tbt.sites` by `projection-tbt/tools/aa-sites/gen.py`
 (edit `aa-tbt.sites`, then run it; its `test.sh` fails if they're out of date). The other copies
 take the same arguments and leave the string the same way: the constructor is
 `(this, first, last)` into a string whose buffer pointers the caller has already set, the
-destructor `(this)` frees a heap buffer and leaves the short one.
+destructor `(this)` frees a heap buffer and leaves the short one. The third constructor is the
+`48ee793a` one with its small/large allocation as one `bl` to a local allocator, instead of the
+inline size check and two calls (found and checked by VysseCodes).
 
 ## Where they fit
 
 Checked against every Gen5W build of the library in the firmware packages we have (one build per
-package, 10 builds in all; packages the server hadn't read yet aren't counted). Exactly one
-relocatable recipe fits each build; the other three are refused.
+package, 10 builds in all; packages the server hadn't read yet aren't counted), plus two more
+builds VysseCodes checked. Exactly one relocatable recipe fits each build; the others are
+refused.
 
 | md5 starts | Packages | Fixed recipe | Relocatable recipe | Cars |
 |---|---|---|---|---|
@@ -42,9 +47,11 @@ relocatable recipe fits each build; the other three are refused.
 | `90e39902` | 2 | no | **`aa-tbt-dtor2.sites`** | G70 US and Canada 260903 |
 | `4833dde6` | 1 | no | **`aa-tbt-ctor2.sites`** | Ioniq 5 Canada (an old build) |
 | `a0bea1c4` | 1 | yes | `aa-tbt-ctor2.sites` (its fixed recipe is used) | Ioniq 5 Canada 260206 |
+| `e9002b05` | – | no | **`aa-tbt-ctor3.sites`** (checked by VysseCodes) | Kia US and Canada 260206 |
+| `dbfe7bd2` | – | yes | `aa-tbt-both2.sites` (its fixed recipe is used; checked by VysseCodes) | Ioniq 6 Canada 260206, US 260903 |
 
-`dbfe7bd2` (Ioniq 6 Canada 260206, US 260903) wasn't among the packages read; it has its fixed
-recipe. Three older system images that some packages carry beside the current one also resolve,
+`e9002b05` and `dbfe7bd2` weren't among the packages read; the Packages column counts only
+those. Three older system images that some packages carry beside the current one also resolve,
 each with one recipe.
 
 ## How it was checked
@@ -54,7 +61,7 @@ each with one recipe.
 - On `a0bea1c4`, the resolved recipe matches the hand-ported fixed one in every write and slot
   but the constructor: the hand port carries its own copy of the `48ee793a` constructor in the
   added code, the relocatable recipe calls the library's own.
-- On all 13 copies of the library, the constructor and destructor each recipe resolves to are the
+- On all 13 copies of the library we read, and on `e9002b05`, the constructor and destructor each recipe resolves to are the
   ones the library's own `std::string` copy constructor and `RadioUtil::releaseRadioStationInfo()`
   call.
 - Each site matches exactly once on every build it fits, with only the PC-relative calls in it

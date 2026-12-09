@@ -65,10 +65,10 @@ Android Auto's turns also need one of these library builds (`libautoreceiver_inf
 
 With HMG-API 2.0, relocatable recipes (`recipes/aa-tbt*.sites`) cover every Gen5W build of
 the library in the firmware packages we've read. They find the patch's places by what the code
-looks like, which adds seven builds that had no fixed recipe: 2020–21 US cars (Ioniq Electric,
+looks like, which adds eight builds that had no fixed recipe: 2020–21 US cars (Ioniq Electric,
 Kona Electric, Palisade, ...), the Middle East and India (Kona Electric, Tucson, G70, Carnival,
 K8, Telluride, Venue, ...), Brazil (Creta, Kona Electric, Palisade), G70 US and Canada 260903,
-and two older Canadian Ioniq 5 builds. [docs/aa-tbt-sites.md](docs/aa-tbt-sites.md) has which
+two older Canadian Ioniq 5 builds, and Kia US and Canada 260206 (`e9002b05`). [docs/aa-tbt-sites.md](docs/aa-tbt-sites.md) has which
 builds, and how it was checked.
 
 ## Updating from the Wireless mod 2.x
