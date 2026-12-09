@@ -1,7 +1,6 @@
 #!/bin/sh
 # Off-car test of the mod's native recipes in memory (hmgapi.engine.MemRecipe): the Android
-# Auto recipes on the real stock libraries against the file-patched builds, and the car
-# navigation's side-streets recipe against its generator. Needs the private stock trees
+# Auto recipes on the real stock libraries against the file-patched builds. Needs the private stock trees
 # (~/hmg-private); skipped without them. Runs with the HMG-API mod SDK (HMGAPI_SDK).
 set -e
 R=$(cd "$(dirname "$0")/../../recipes" && pwd)
@@ -29,16 +28,5 @@ if [ -f $H/stock/neev-can-260206/lib/libautoreceiver_infobank.so ]; then
     fixcut $H/builds-neev_ca/2_tbt/files_neev_ca/libautoreceiver_infobank.so $CP/aa-a0bea1c4.so
     set -- "$@" $H/stock/neev-can-260206/lib/libautoreceiver_infobank.so $CP/aa-a0bea1c4.so $R/aa-tbt-a0bea1c4.recipe
 fi
-# the car navigation's side streets: the generator, run again on the engine, gives the
-# committed recipe, and the recipe in memory gives the generator's patched engine
-N=$(cd "$(dirname "$0")/../navi" && pwd)
-for x in neev23-usa-260507:caa8d4c2; do
-    lib=$H/car/${x%%:*}/navi/libExSLNavi.so; rc=$R/navi-side-streets-${x#*:}.recipe
-    [ -f "$lib" ] || continue
-    python3 -I $N/side-streets-recipe.py "$lib" --out "$CP/navi.recipe" --patched "$CP/navi-${x#*:}.so" 2>/dev/null
-    if cmp -s "$CP/navi.recipe" "$rc"; then echo "ok    navi-side-streets-${x#*:}: generated again, the same recipe"
-    else echo "FAIL  navi-side-streets-${x#*:}: the generator gives another recipe"; exit 1; fi
-    set -- "$@" "$lib" "$CP/navi-${x#*:}.so" $rc
-done
 [ $# -gt 0 ] || { echo "no stock libraries in $H (skipped)"; exit 0; }
 exec java -cp "$SDK/lib/hmgapi-engine.jar:$SDK/test/hmgapi-engine-test.jar" hmgapi.engine.MemRecipeTest "$@"

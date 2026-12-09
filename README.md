@@ -27,12 +27,12 @@ mod, moved here with its history so that:
 | Next turn, distance and road name on the cluster and HUD | ✅ on the Android Auto library builds below | ✅ |
 | The HUD's turn list, lanes, destination and remaining distance | ✅ | ✅ where the phone sends them |
 | Turns in the car's own format near a maneuver (AR HUD arrow, distance bar) | setting, off by default | setting, off by default |
-| The intersection's side streets around the arrow | test settings (the lanes, the car's map) | setting (the iPhone's junction) |
+| The intersection's side streets around the arrow | with the car's own format: from the lanes | — |
 | The car's own navigation stays off the cluster while the phone guides | ✅ | ✅ |
 
 Settings are in the HMG-API app (pick the mod in its list). The first time it starts, the
 mod takes over the turn-by-turn settings you had in the Wireless mod 2.x ("Turn-by-turn on
-the cluster and HUD", the car's own format, CarPlay's side streets), unless you've already
+the cluster and HUD", the car's own format), unless you've already
 saved settings of its own: HMG-API doesn't carry settings from one mod to another. The
 "Turn-by-turn on the cluster and HUD" switch is kept for that; turning the mod off in
 HMG-API does the same.
@@ -63,6 +63,19 @@ Android Auto's turns also need one of these library builds (`libautoreceiver_inf
 | `a0bea1c4` | Ioniq 5 Canada 260206 |
 | `dbfe7bd2` | Ioniq 6 Canada 260206 and US 260903 |
 
+## Updating from the Wireless mod 2.x
+
+Until 3.0, turn-by-turn was part of
+[Wireless CarPlay + Android Auto](https://github.com/Open-HMG/hmgapi-wireless-cp-aa). To
+keep your directions on the cluster and HUD:
+
+1. **Update Wireless to 3.0 first.** It has no turn-by-turn of its own.
+2. **Then install this mod.** Next to Wireless 2.x it turns the Wireless mod off (below).
+3. Your turn-by-turn settings come with you: this mod takes them over the first time it
+   starts.
+
+Going back: remove this mod first, then install Wireless 2.2, which has turn-by-turn built in.
+
 ## With the Wireless mod
 
 Neither mod requires the other.
@@ -88,7 +101,7 @@ one), a JDK and the Android SDK:
 ```sh
 $HMGAPI_SDK/bin/build-mod.sh projection-tbt out
 HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/test.sh          # the engine: plan, apply, restore
-for t in aaturns cpturns aa-support aa-text settings-import navi navigraph dipo-part ceev-tbt recipes; do
+for t in aaturns cpturns aa-support aa-text settings-import dipo-part ceev-tbt recipes; do
     HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/tools/$t/test.sh
 done
 ```
@@ -97,8 +110,8 @@ No car files or keys are needed; the recipe tests on real libraries skip without
 private stock trees. Hook points live in HMG-API: `hooks.points` here only names points
 HMG-API already has, and a new one is a HMG-API pull request first.
 
-Not set up yet: a release workflow and an author key for this mod
-([CONTRIBUTING](CONTRIBUTING.md)).
+Releases: a tag `v<version>` drafts a signed release
+([CONTRIBUTING](CONTRIBUTING.md#releases-maintainers)).
 
 ### Hook points this mod is waiting for
 
@@ -144,12 +157,11 @@ This mod is many people's work. Thank you:
 - **[Weab-chan](https://github.com/Weab-chan)**: the Ioniq 6 Android Auto library patch
   (`aa-tbt-dbfe7bd2`) and its checks (`tools/ceev-tbt`).
 - **[AwsomeFox](https://github.com/AwsomeFox)**: the car's own turn format and the AR HUD
-  under Android Auto and CarPlay, side streets, the road-graph reader, and the split into
-  this repository.
+  under Android Auto and CarPlay, side streets from the lanes, and the split into this
+  repository.
 - **[ch0iiih](https://github.com/ch0iiih)**:
   [HMG_Phone_Projection_TBT](https://github.com/ch0iiih/HMG_Phone_Projection_TBT) (AGPL-3.0).
-  Several fixes here follow its findings, and the road-graph reader is adapted from its
-  native helper (named in the files that use it).
+  Several fixes here follow its findings (named in the commits).
 - **[KSubedi](https://github.com/KSubedi)** and the testers of
   [Ultimate Wireless Projection](https://github.com/KSubedi/ultimate-wireless-projection)
   (formerly Evergreen's CarPlay AR builds): road-test findings on Apple Maps' highway exits,

@@ -258,11 +258,11 @@ public final class AaTurnsTest {
         s.nextTurnDistance(1200, 90, 700, MILES_P1);
         expect("standard: 0.7 mi out: the icon (70 left), bar off", "tbt 70 65535 270.0 0.7 0 0 2 0 0", "2c 2 7 0 0 0 0 0 0 0");
         s.nextTurnDistance(440, 40, 273, MILES_P1);
-        expect("standard: 440 m: TURN (13) 270, bar 90; HUD keeps its icon", "tbt 13 0 270.0 0.273 0 0 2 90 0", "2c 2 3 0 0 0 0 0 0 0");
+        expect("standard: 440 m, its lanes not in: the instruction (70), bar off, until they come; HUD keeps its icon", "tbt 70 65535 270.0 0.273 0 0 2 0 0", "2c 2 3 0 0 0 0 0 0 0");
         s.nextTurnDistance(274, 25, 900000, FEET);
-        expect("standard: 900 ft (274 m): bar 50", "tbt 13 0 270.0 900.0 0 0 3 50 0", "2c 3 0 900 0 0 0 0 0 0");
+        expect("standard: 900 ft (274 m), still no lanes: the instruction", "tbt 70 65535 270.0 900.0 0 0 3 0 0", "2c 3 0 900 0 0 0 0 0 0");
         s.nextTurnDistance(9, 1, 29529, FEET);
-        expect("standard: 29 ft: bar 10 (at least 1)", "tbt 13 0 270.0 29.529 0 0 3 10 0", "2c 3 0 29 0 0 0 0 0 0");
+        expect("standard: 29 ft, no lanes by then: TURN without them, bar 10 (at least 1)", "tbt 13 0 270.0 29.529 0 0 3 10 0", "2c 3 0 29 0 0 0 0 0 0");
         s.nextTurn("Hwy 9", 0, 14, -1, 0);
         check("maneuver log, standard turns: also what goes out near it",
                 "HMG-API [projection-tbt] AA turn: event 14 side 0 angle -1 number 0 -> type 65 dir 0, near: type 13 dir 0".equals(android.util.Log.last));
@@ -325,13 +325,13 @@ public final class AaTurnsTest {
         rr.nextTurn("Oak Ave", LEFT, TURN, -1, 0);
         expect("the new route's first turn: its road; Recalculating stays until its distance", "road [Oak Ave]");
         rr.nextTurnDistance(300, 20, 186, MILES_P1);
-        expect("the new route's first turn replaces it", "tbt 13 0 270.0 0.186 0 0 2 60 0",
+        expect("the new route's first turn replaces it (its lanes not in: the instruction)", "tbt 70 65535 270.0 0.186 0 0 2 0 0",
                 "hud f201460000" + utf16("Oak Ave"), "2c 2 2 0 0 0 0 0 0 0");
         rr.status(3);
         rh.delayed.run();
         c.calls.clear();
         rr.status(1);
-        expect("reroute over with the same route: the turn comes back", "tbt 13 0 270.0 0.186 0 0 2 60 0", "2c 2 2 0 0 0 0 0 0 0");
+        expect("reroute over with the same route: the turn comes back", "tbt 70 65535 270.0 0.186 0 0 2 0 0", "2c 2 2 0 0 0 0 0 0 0");
         Handler oh = new Handler();
         AaTurns off = new AaTurns(new android.content.Context(), c, oh);
         off.status(1);
@@ -352,7 +352,6 @@ public final class AaTurnsTest {
         awayFromTurn();
         endOfGuidance();
         hudNextTurn();
-        mapSideStreets();
         laneSideStreets();
         System.exit(fail);
     }
@@ -604,6 +603,9 @@ public final class AaTurnsTest {
         AaTurns a = new AaTurns(new android.content.Context(), c, new Handler());
         a.standardTurns = true;
         a.status(1);
+        // its lanes in (one right lane: no side streets), so the AR HUD doesn't wait for them (LANE_WAIT_M)
+        a.nextTurn("S 2 0a00", 0, 33, 0, 0);
+        a.nextTurn("01" + "02030000", 0, 34, 0, 0);
         a.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
         a.nextTurnDistance(440, 30, 440, METERS);
         g = calls();
@@ -906,6 +908,9 @@ public final class AaTurnsTest {
         a.standardTurns = true;
         a.car = side();
         a.status(1);
+        // its lanes in (one right lane: no side streets), so the AR HUD doesn't wait for them (LANE_WAIT_M)
+        a.nextTurn("S 2 0a00", 0, 33, 0, 0);
+        a.nextTurn("01" + "02030000", 0, 34, 0, 0);
         a.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
         a.nextTurnDistance(440, 30, 440, METERS);
         check("AR HUD: standard()'s own bar (90) goes to the trap frame too: " + bars, bars.equals(java.util.Arrays.asList(90)));
@@ -1040,141 +1045,113 @@ public final class AaTurnsTest {
         check("a new route sends it again: " + c.calls, c.calls.toString().contains("road [Take the 2nd exit]"));
     }
 
-    /** tbt_map_side_streets: a TURN's side streets from the car's map (MapJunction) */
-    static void mapSideStreets() {
-        final java.util.List<String> asked = new java.util.ArrayList<String>();
-        final int[] answer = { 0x811 };
-        AaTurns j = new AaTurns(new android.content.Context(), c, new Handler());
-        j.standardTurns = true;
-        j.junctions = new AaTurns.Junctions() {
-            @Override
-            public int sides(int id, int meters, int angle) {
-                asked.add(id + " " + meters + " " + angle);
-                return answer[0];
-            }
-
-            @Override
-            public void close() {
-                asked.add("close");
-            }
-        };
-        j.status(1);
-        j.nextTurn("Oak Ave", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
-        c.calls.clear();
-        j.nextTurnDistance(1200, 90, 700, AaTurns.MILES_P1);
-        expect("map side streets: 0.7 mi out it's the icon", "tbt 67 65535 90.0 0.7 0 0 2 0 0", "2c 2 7 0 0 0 0 0 0 0");
-        check("... and nothing asked", asked.isEmpty());
-        j.nextTurnDistance(300, 25, 186, AaTurns.MILES_P1);
-        expect("map side streets: 300 m out, TURN 90 with the map's crossroad (0x811 = 2065)",
-                "tbt 13 2065 90.0 0.186 0 0 2 60 0", "2c 2 2 0 0 0 0 0 0 0");
-        int first = j.turnId;
-        check("map side streets: asked about this turn at its meters, right 90: " + asked, asked.equals(java.util.Arrays.asList(first + " 300 90")));
-        answer[0] = 0;
-        j.nextTurnDistance(250, 20, 155, AaTurns.MILES_P1);
-        expect("map side streets: no match, the plain arrow", "tbt 13 0 90.0 0.155 0 0 2 50 0", "2c 2 2 0 0 0 0 0 0 0");
-        j.nextTurn("Pine St", AaTurns.LEFT, AaTurns.SHARP_TURN, -1, 0);
-        check("a new maneuver gets a new id", j.turnId == first + 1);
-        j.nextTurn("Pine St", AaTurns.LEFT, AaTurns.SHARP_TURN, -1, 0);
-        check("the same maneuver again keeps its id", j.turnId == first + 1);
-        asked.clear();
-        answer[0] = 0x201;
-        j.nextTurnDistance(100, 8, 328, AaTurns.FEET);
-        check("map side streets: a sharp left asks -135: " + asked, asked.equals(java.util.Arrays.asList((first + 1) + " 100 -135")));
-        j.nextTurn("Ramp", AaTurns.RIGHT, AaTurns.ON_RAMP, -1, 0);
-        asked.clear();
-        c.calls.clear();
-        j.nextTurnDistance(100, 8, 328, AaTurns.FEET);
-        check("map side streets: an on-ramp's TURN asks nothing and sends 0: " + c.calls,
-                asked.isEmpty() && c.calls.toString().contains("tbt 13 0 "));
-        j.end();
-        check("map side streets: the session's end closes the map's side (its receiver): " + asked,
-                asked.equals(java.util.Arrays.asList("close")) && j.junctions == null);
-        check("junctionAngle: straight 0, slight 45, left -90, sharp 135; none for ramps, U-turns and no side",
-                AaTurns.junctionAngle(AaTurns.STRAIGHT, 0) == 0 && AaTurns.junctionAngle(AaTurns.SLIGHT_TURN, AaTurns.RIGHT) == 45
-                        && AaTurns.junctionAngle(AaTurns.TURN, AaTurns.LEFT) == -90
-                        && AaTurns.junctionAngle(AaTurns.SHARP_TURN, AaTurns.RIGHT) == 135
-                        && AaTurns.junctionAngle(AaTurns.OFF_RAMP, AaTurns.RIGHT) == AaTurns.NO_ANGLE
-                        && AaTurns.junctionAngle(AaTurns.U_TURN, AaTurns.LEFT) == AaTurns.NO_ANGLE
-                        && AaTurns.junctionAngle(AaTurns.TURN, AaTurns.UNSPECIFIED) == AaTurns.NO_ANGLE);
-    }
-
-    /** tbt_lane_side_streets: a TURN's intersection from its lanes, the arrow following them */
+    /**
+     * tbt_standard with Android Auto: a TURN's intersection from its lanes, the arrow along the
+     * recommended lane; until its lanes come, the plain instruction (LANE_WAIT_M).
+     */
     static void laneSideStreets() {
-        final int[] map = { 0 };
+        final int RIGHT = AaTurns.RIGHT, LEFT = AaTurns.LEFT, TURN = AaTurns.TURN, M = AaTurns.MILES_P1;
         AaTurns j = new AaTurns(new android.content.Context(), c, new Handler());
         j.standardTurns = true;
-        j.laneSideStreets = true;
         j.status(1);
         // left | straight | right (recommended) + straight, as the library sends them
         String cross = "03" + "01070000" + "01010000" + "02030100";
         j.nextTurn("S 2 0a00", 0, 33, 0, 0);
         j.nextTurn(cross, 0, 34, 0, 0);
-        j.nextTurn("Oak Ave", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        j.nextTurn("Oak Ave", RIGHT, TURN, -1, 0);
         c.calls.clear();
-        j.nextTurnDistance(300, 25, 186, AaTurns.MILES_P1);
-        check("lane diagram: lanes before the turn: left, ahead and right (0x811 = 2065): " + c.calls,
+        j.nextTurnDistance(300, 25, 186, M);
+        check("lanes before the turn: left, ahead and right (0x811 = 2065), out right: " + c.calls,
                 c.calls.toString().contains("tbt 13 2065 90.0 0.186 "));
-        j.nextTurn("S 2 0a00", 0, 33, 0, 0);
-        j.nextTurn("Pine St", AaTurns.LEFT, AaTurns.TURN, -1, 0);
+
+        j.nextTurn("S 2 0a01", 0, 33, 0, 0);
+        j.nextTurn("Pine St", LEFT, TURN, -1, 0);
+        c.calls.clear();
+        j.nextTurnDistance(300, 25, 186, M);
+        check("no lanes yet, 300 m out: the plain instruction (icon 70, bar off), not the turn without its roads: " + c.calls,
+                c.calls.toString().contains("tbt 70 65535 270.0 0.186 0 0 2 0 0"));
+        c.calls.clear();
         j.nextTurn("02" + "02070000" + "01010000", 0, 34, 0, 0);
+        check("its lanes come: the junction at once, left and ahead (0x801 = 2049): " + c.calls,
+                c.calls.toString().contains("tbt 13 2049 270.0 0.186 "));
+
+        j.nextTurn("S 2 0a02", 0, 33, 0, 0);
+        j.nextTurn("Elm St", RIGHT, TURN, -1, 0);
         c.calls.clear();
-        j.nextTurnDistance(200, 20, 124, AaTurns.MILES_P1);
-        check("lane diagram: lanes after the turn: left and ahead (0x801 = 2049): " + c.calls,
-                c.calls.toString().contains("tbt 13 2049 270.0 "));
-        j.nextTurn("S 2 0a00", 0, 33, 0, 0);
-        j.nextTurn("Elm St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        j.nextTurnDistance(200, 20, 124, M);
+        check("a step without lanes doesn't get the last one's: the instruction while it waits: " + c.calls,
+                c.calls.toString().contains("tbt 67 65535 90.0 0.124 0 0 2 0 0"));
         c.calls.clear();
-        j.nextTurnDistance(200, 20, 124, AaTurns.MILES_P1);
-        check("lane diagram: a step message without lanes doesn't get the last one's: 0: " + c.calls,
+        j.nextTurnDistance(140, 14, 87, M);
+        check("no lanes by " + AaTurns.LANE_WAIT_M + " m: the turn without side streets: " + c.calls,
                 c.calls.toString().contains("tbt 13 0 90.0 "));
-        j.nextTurn("02" + "02070000" + "01010000", 0, 34, 0, 0);
-        j.nextTurnDistance(190, 19, 118, AaTurns.MILES_P1);
-        j.nextTurn("Ash St", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+
+        // a T: two lanes left, two right (recommended); Maps says straight on (photo, Ashford Dunwoody)
+        j.nextTurn("S 2 0a03", 0, 33, 0, 0);
+        j.nextTurn("04" + "01070000" + "01070000" + "02030000" + "02030000", 0, 34, 0, 0);
+        j.nextTurn("Ashford Dunwoody", 0, AaTurns.STRAIGHT, -1, 0);
         c.calls.clear();
-        j.nextTurnDistance(180, 18, 112, AaTurns.MILES_P1);
-        check("lane diagram: lanes from before the last distance aren't the next turn's either: 0: " + c.calls,
-                c.calls.toString().contains("tbt 13 0 90.0 "));
-        j.nextTurn("S 2 0a00", 0, 33, 0, 0);
-        j.nextTurn("Birch Rd", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        j.nextTurnDistance(300, 25, 186, M);
+        check("a T with Maps saying straight on: left and right only (0x810 = 2064), the arrow along the highlighted right: " + c.calls,
+                c.calls.toString().contains("tbt 13 2064 90.0 "));
+
+        // an on-ramp with lanes (photo, I-285 W): left | straight | right (recommended)
+        j.nextTurn("S 2 0a04", 0, 33, 0, 0);
+        j.nextTurn("03" + "01070000" + "01010000" + "02030000", 0, 34, 0, 0);
+        j.nextTurn("I-285 W", RIGHT, AaTurns.ON_RAMP, -1, 0);
+        c.calls.clear();
+        j.nextTurnDistance(60, 6, 200, AaTurns.FEET);
+        check("an on-ramp with lanes: its intersection too (2065), out right: " + c.calls,
+                c.calls.toString().contains("tbt 13 2065 90.0 "));
+
+        j.nextTurn("S 2 0a05", 0, 33, 0, 0);
+        j.nextTurn("Birch Rd", RIGHT, TURN, -1, 0);
         j.nextTurn("02" + "01010000" + "02020000", 0, 34, 0, 0);
         c.calls.clear();
-        j.nextTurnDistance(150, 15, 93, AaTurns.MILES_P1);
-        check("lane diagram: \"turn right\" with only a slight-right lane: ahead and slight right (5), the arrow at 45: " + c.calls,
+        j.nextTurnDistance(150, 15, 93, M);
+        check("\"turn right\" with only a slight-right lane: ahead and slight right (5), the arrow at 45: " + c.calls,
                 c.calls.toString().contains("tbt 13 5 45.0 "));
-        j.nextTurn("S 2 0a00", 0, 33, 0, 0);
-        j.nextTurn("Cedar Ln", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+
+        j.nextTurn("S 2 0a06", 0, 33, 0, 0);
+        j.nextTurn("Cedar Ln", RIGHT, TURN, -1, 0);
         j.nextTurn("02" + "01070000" + "01010000", 0, 34, 0, 0);
         c.calls.clear();
-        j.nextTurnDistance(150, 15, 93, AaTurns.MILES_P1);
-        check("lane diagram: no lane goes the turn's way: the lanes' roads plus the turn's (2065): " + c.calls,
-                c.calls.toString().contains("tbt 13 2065 90.0 "));
-        j.junctions = new AaTurns.Junctions() {
-            @Override
-            public int sides(int id, int meters, int angle) {
-                return map[0];
-            }
+        j.nextTurnDistance(150, 15, 93, M);
+        check("no lane recommended and none to the right: the lanes' roads only (2049), the arrow nearest the turn: " + c.calls,
+                c.calls.toString().contains("tbt 13 2049 0.0 "));
 
-            @Override
-            public void close() {}
-        };
-        map[0] = 0x11;
-        j.nextTurn("S 2 0a00", 0, 33, 0, 0);
-        j.nextTurn("Dogwood Dr", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        // two maneuvers alike (event, side, road) in two step messages: each its own id and lanes
+        j.nextTurn("S 2 0c01", 0, 33, 0, 0);
         j.nextTurn(cross, 0, 34, 0, 0);
+        j.nextTurn("Main St", RIGHT, TURN, -1, 0);
+        int one = j.turnId;
+        j.nextTurnDistance(120, 12, 75, M);
+        j.nextTurn("S 2 0c02", 0, 33, 0, 0);
+        j.nextTurn("Main St", RIGHT, TURN, -1, 0);
         c.calls.clear();
-        j.nextTurnDistance(120, 12, 75, AaTurns.MILES_P1);
-        check("lane diagram: the lanes come before the map: " + c.calls, c.calls.toString().contains("tbt 13 2065 90.0 "));
-        j.nextTurn("S 2 0a00", 0, 33, 0, 0);
-        j.nextTurn("Dogwood Dr", AaTurns.RIGHT, AaTurns.TURN, -1, 0);
+        j.nextTurnDistance(300, 25, 186, M);
+        check("the next maneuver alike, its own message: a new id (" + one + " -> " + j.turnId + "), not the last one's lanes: " + c.calls,
+                j.turnId == one + 1 && c.calls.toString().contains("tbt 67 65535 90.0 "));
+        j.nextTurn("S 2 0c02", 0, 33, 0, 0);
+        j.nextTurn("Main St", RIGHT, TURN, -1, 0);
+        check("the same message again: the same maneuver, the same id", j.turnId == one + 1);
         c.calls.clear();
-        j.nextTurnDistance(100, 10, 62, AaTurns.MILES_P1);
-        check("lane diagram: no lanes, the map's answer (0x11 = 17): " + c.calls, c.calls.toString().contains("tbt 13 17 90.0 "));
         j.nextTurn(cross, 0, 34, 0, 0);
-        j.laneSideStreets = false;
-        map[0] = 0;
+        check("lanes after its turn: the junction drawn from them at once, no distance update needed: " + c.calls,
+                c.calls.toString().contains("tbt 13 2065 90.0 "));
+        // lanes late for a turn don't go to the next one with another road
+        j.nextTurn("S 2 0d01", 0, 33, 0, 0);
+        j.nextTurn("Fir St", RIGHT, TURN, -1, 0);
+        j.nextTurn(cross, 0, 34, 0, 0);
+        j.nextTurn("Spruce St", RIGHT, TURN, -1, 0);
         c.calls.clear();
-        j.nextTurnDistance(90, 9, 56, AaTurns.MILES_P1);
-        check("lane diagram: setting off: 0, the arrow as the instruction: " + c.calls, c.calls.toString().contains("tbt 13 0 90.0 "));
+        j.nextTurnDistance(120, 12, 75, M);
+        check("another road in the same message: the lanes stay Fir St's: " + c.calls, c.calls.toString().contains("tbt 13 0 90.0 "));
+
+        j.standardTurns = false;
+        c.calls.clear();
+        j.nextTurnDistance(90, 9, 56, M);
+        check("the car's own format off: the icons, no intersection: " + c.calls, c.calls.toString().contains("tbt 67 65535 90.0 "));
 
         lane("a right with slight-right and right lanes: both roads, plus ahead; out at the right",
                 AaTurns.laneDiagram("02" + "01020000" + "01030100", 90), 1 | 1 << 2 | 1 << 4, 90);
@@ -1188,7 +1165,13 @@ public final class AaTurnsTest {
                 AaTurns.laneDiagram("01" + "02030000", 90) == null && AaTurns.laneDiagram("02" + "01050000" + "02030000", 90) == null);
         check("laneDiagram: no lanes, a bad string, no angle: none",
                 AaTurns.laneDiagram(null, 90) == null && AaTurns.laneDiagram("00", 90) == null && AaTurns.laneDiagram("02zz", 90) == null
-                        && AaTurns.laneDiagram("02" + "01030000", 90) == null && AaTurns.laneDiagram(cross, AaTurns.NO_ANGLE) == null);
+                        && AaTurns.laneDiagram("02" + "01030000", 90) == null);
+        lane("a T, Maps saying straight on: left and right, no road ahead; out along the recommended right",
+                AaTurns.laneDiagram("04" + "01070000" + "01070000" + "02030000" + "02030000", 0), 0x810, 90);
+        lane("a recommended straight+right lane, Maps saying straight: out ahead, its arrow nearest the instruction",
+                AaTurns.laneDiagram("02" + "01070000" + "02010300", 0), 0x811, 0);
+        lane("recommended lanes win over the instruction's side: out left",
+                AaTurns.laneDiagram("02" + "02070000" + "01030000", 90), 0x810, -90);
         check("roadBit: ahead 1, right 0x10, left 0x800, back 0",
                 AaTurns.roadBit(0) == 1 && AaTurns.roadBit(90) == 0x10 && AaTurns.roadBit(-90) == 0x800 && AaTurns.roadBit(180) == 0);
     }
