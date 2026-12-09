@@ -1142,7 +1142,8 @@ public final class AaTurnsTest {
         check("no lane recommended and none to the right: the lanes' roads only (2049), the arrow nearest the turn: " + c.calls,
                 c.calls.toString().contains("tbt 13 2049 0.0 "));
 
-        // two maneuvers alike (event, side, road) in two step messages: each its own id and lanes
+        // two maneuvers alike (event, side, road) in two step messages with no maneuver or road of
+        // their own (compared whole, stepKey): each its own id and lanes
         j.nextTurn("S 2 0c01", 0, 33, 0, 0);
         j.nextTurn(cross, 0, 34, 0, 0);
         j.nextTurn("Main St", RIGHT, TURN, -1, 0);
@@ -1161,6 +1162,34 @@ public final class AaTurnsTest {
         j.nextTurn(cross, 0, 34, 0, 0);
         check("lanes after its turn: the junction drawn from them at once, no distance update needed: " + c.calls,
                 c.calls.toString().contains("tbt 13 2065 90.0 "));
+        // real step messages: two maneuvers alike (type 13, Main St) share an id, but the lanes
+        // are the message's: the second, without lanes, doesn't get the first one's
+        j.nextTurn(Dumps.step(13, "Main St", new int[] { 7, 0 }, new int[] { 1, 0 }, new int[] { 3, 1 }), 0, 33, 0, 0);
+        j.nextTurn(cross, 0, 34, 0, 0);
+        j.nextTurn("Main St", RIGHT, TURN, -1, 0);
+        int alike = j.turnId;
+        c.calls.clear();
+        j.nextTurnDistance(120, 12, 75, M);
+        check("real dumps, the first with lanes: its junction (2065): " + c.calls, c.calls.toString().contains("tbt 13 2065 90.0 "));
+        j.nextTurn(Dumps.step(13, "Main St"), 0, 33, 0, 0);
+        j.nextTurn("Main St", RIGHT, TURN, -1, 0);
+        c.calls.clear();
+        j.nextTurnDistance(300, 25, 186, M);
+        check("real dumps, the second alike without lanes: the same id (" + alike + " -> " + j.turnId
+                + "), the icon with an AR HUD, not the first's 2065: " + c.calls,
+                j.turnId == alike && c.calls.toString().contains("tbt 67 65535 90.0 ") && !c.calls.toString().contains("2065"));
+        j.arHud = false;
+        j.nextTurn(Dumps.step(13, "Main St", new int[] { 7, 0 }, new int[] { 1, 0 }, new int[] { 3, 1 }), 0, 33, 0, 0);
+        j.nextTurn(cross, 0, 34, 0, 0);
+        j.nextTurn("Main St", RIGHT, TURN, -1, 0);
+        j.nextTurnDistance(120, 12, 75, M);
+        j.nextTurn(Dumps.step(13, "Main St"), 0, 33, 0, 0);
+        j.nextTurn("Main St", RIGHT, TURN, -1, 0);
+        c.calls.clear();
+        j.nextTurnDistance(300, 25, 186, M);
+        check("the same without an AR HUD: the turn with sides 0, not the first's 2065: " + c.calls,
+                c.calls.toString().contains("tbt 13 0 90.0 ") && !c.calls.toString().contains("2065"));
+        j.arHud = true;
         // lanes late for a turn don't go to the next one with another road
         j.nextTurn("S 2 0d01", 0, 33, 0, 0);
         j.nextTurn("Fir St", RIGHT, TURN, -1, 0);

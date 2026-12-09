@@ -211,13 +211,15 @@ final class AaTurns {
         }
     };
     /**
-     * goes up with every new maneuver, so lanes for an old one aren't used: each
-     * step message that differs from the last (its dump, "S ...") is a new maneuver, even with the
-     * same event, side and road; so is a turn that differs within one. A recipe that sends no dump
-     * (dumps false): by event, side and road alone. The step's maneuver and road tell its message
-     * apart (stepKey), not the whole message: Maps changes a step's cue text, lanes and the rest
-     * of the message on the way to the same maneuver (1,358 times against 2,408 new maneuvers in
-     * a Creta Electric's logs), which would restart its near view, lane window and distance.
+     * goes up with every new maneuver, so lanes for an old one aren't used. A step message (its
+     * dump, "S ...") is a new maneuver when its maneuver or road differs from the last one's
+     * (stepKey), even with the same event, side and road in the turn that follows; a message with
+     * neither is compared whole. So is a turn that differs within one step message. A recipe that
+     * sends no dump (dumps false): by event, side and road alone. Not the whole message: Maps
+     * changes a step's cue text, lanes and the rest of the message on the way to the same
+     * maneuver (1,358 times against 2,408 new maneuvers in a Creta Electric's logs), which would
+     * restart its near view, lane window and distance. Every step message still clears the lanes
+     * (lanesNow), so a maneuver never shows the last one's.
      */
     int turnId;
     /** the last step message's maneuver (stepKey()) */
