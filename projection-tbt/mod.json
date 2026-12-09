@@ -370,6 +370,15 @@
         "recipes/aa-tbt-a0bea1c4.recipe",
         "recipes/aa-tbt-dbfe7bd2.recipe"
       ]
+    },
+    "native_sites": {
+      "libautoreceiver_infobank.so": [
+        "recipes/aa-tbt.sites",
+        "recipes/aa-tbt-dtor2.sites",
+        "recipes/aa-tbt-ctor2.sites",
+        "recipes/aa-tbt-both2.sites",
+        "recipes/aa-tbt-ctor3.sites"
+      ]
     }
   }
 }
