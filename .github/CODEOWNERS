@@ -1,5 +1,5 @@
 # Who reviews what. The main branch requires a code owner's review.
 # Code owners need write access here.
 *                               @Open-HMG/maintainers
-/.github/                       @VysseCodes @Open-HMG/releasers
-/projection-tbt/native/         @VysseCodes
+/.github/                       @Open-HMG/core @Open-HMG/releasers
+/projection-tbt/native/         @Open-HMG/core
