@@ -353,7 +353,29 @@ public final class AaTurnsTest {
         endOfGuidance();
         hudNextTurn();
         laneSideStreets();
+        stepIdentity();
         System.exit(fail);
+    }
+
+    /**
+     * A step message tells a new maneuver by its maneuver and road, not the whole message: Maps
+     * changes the cue, the lanes and the rest on the way to the same turn (a Creta Electric's logs).
+     */
+    static void stepIdentity() {
+        AaTurns k = new AaTurns(new android.content.Context(), new Cluster(), new Handler());
+        k.standardTurns = true;
+        k.status(1);
+        k.nextTurn(Dumps.step(13, "Oak Ave"), 0, 33, 0, 0);
+        int id = k.turnId;
+        k.nextTurn(Dumps.step(13, "Oak Ave", new int[] { 3, 1 }), 0, 33, 0, 0);
+        check("the same maneuver with its lanes now in: the same id", k.turnId == id);
+        k.nextTurn(Dumps.step(14, "Oak Ave"), 0, 33, 0, 0);
+        check("another maneuver type on the same road: a new id", k.turnId == id + 1);
+        k.nextTurn(Dumps.step(14, "Elm St"), 0, 33, 0, 0);
+        check("the same type onto another road: a new id", k.turnId == id + 2);
+        k.nextTurn("S 2 0a00", 0, 33, 0, 0);
+        k.nextTurn("S 2 0a01", 0, 33, 0, 0);
+        check("a message with no maneuver or road: told apart as a whole", k.turnId == id + 4);
     }
 
     /**

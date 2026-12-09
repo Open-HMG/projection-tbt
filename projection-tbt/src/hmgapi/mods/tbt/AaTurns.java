@@ -214,9 +214,13 @@ final class AaTurns {
      * goes up with every new maneuver, so lanes for an old one aren't used: each
      * step message that differs from the last (its dump, "S ...") is a new maneuver, even with the
      * same event, side and road; so is a turn that differs within one. A recipe that sends no dump
-     * (dumps false): by event, side and road alone.
+     * (dumps false): by event, side and road alone. The step's maneuver and road tell its message
+     * apart (stepKey), not the whole message: Maps changes a step's cue text, lanes and the rest
+     * of the message on the way to the same maneuver (1,358 times against 2,408 new maneuvers in
+     * a Creta Electric's logs), which would restart its near view, lane window and distance.
      */
     int turnId;
+    /** the last step message's maneuver (stepKey()) */
     String stepKey;
     boolean dumps, stepNew, turnSeen;
     /**
@@ -264,15 +268,16 @@ final class AaTurns {
             hmgapi.hook.ProjectionHooks.navigationDump(str);   // to mods that asked for projection events (EGMP's route data)
             if (str != null && str.startsWith("S ")) {   // a new step message: its lanes, if any, come with it
                 dumps = true;
-                if (!str.equals(stepKey)) {   // another maneuver's message: its own id, before its lanes and turn
-                    stepKey = str;
+                byte[] step = AaDump.step(AaDump.message(str, 'S'));
+                String key = stepKey(str, step);
+                if (!key.equals(stepKey)) {   // another maneuver's message: its own id, before its lanes and turn
+                    stepKey = key;
                     turnId++;
                     stepNew = true;
                     turnSeen = false;
                 }
                 lanesNow = null;
                 lanesLast = false;
-                byte[] step = AaDump.step(AaDump.message(str, 'S'));
                 stepType = AaDump.maneuverType(step);
                 departBearing = stepType == AaDump.DEPART ? AaDump.headBearing(AaDump.road(step)) : -1;
                 head();
@@ -931,6 +936,20 @@ final class AaTurns {
     }
 
     static final int NO_ANGLE = 999;
+
+    /**
+     * What makes a step message another maneuver's: its maneuver (type, side, angle, exit) and
+     * road, as received; the whole message when it has neither (a recipe's own dump).
+     */
+    static String stepKey(String dump, byte[] step) {
+        byte[] man = step == null ? null : AaDump.field(step, 1), road = step == null ? null : AaDump.field(step, 2);
+        if (man == null && road == null) return dump;
+        StringBuilder k = new StringBuilder("M");
+        if (man != null) for (byte b : man) k.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
+        k.append(" R");
+        if (road != null) for (byte b : road) k.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
+        return k.toString();
+    }
     /** with an AR HUD, a TURN with no lanes yet shows the plain instruction until this close (m), then goes out without them */
     static final int LANE_WAIT_M = 150;
 
