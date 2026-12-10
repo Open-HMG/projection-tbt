@@ -209,5 +209,55 @@ public final class AaSupportTest {
             Files.deleteIfExists(directory.toPath());
         }
         System.out.println("ok    AA native support: " + checks + " checks (no car access)");
+        arHud();
+    }
+
+    /** ArHud: the settings app's rule for the AR view value; no value yet counts as an AR HUD for now */
+    static void arHud() {
+        int before = checks;
+        for (int v : new int[] { 1, 2, 3, 4, 5, 6, 0x11, 0x12, 0x13, 0x14, 0x15 }) {
+            check(ArHud.fromView(v) == Boolean.TRUE, "AR view " + v + ": an AR HUD");
+        }
+        check(ArHud.fromView(0) == Boolean.FALSE && ArHud.fromView(0x1f) == Boolean.FALSE, "AR view 0 and 0x1f: none");
+        // the settings app maps every other value to its default view, which is none
+        check(ArHud.fromView(250) == Boolean.FALSE, "AR view 250 (a Creta Electric, which has none): none");
+        check(ArHud.fromView(7) == Boolean.FALSE && ArHud.fromView(255) == Boolean.FALSE, "other values: none");
+        check(ArHud.fromView(-1) == null, "-1 (no value yet): not known");
+        ArHud.reset();
+        StringBuilder why = new StringBuilder();
+        check(ArHud.present(null, why), "not readable: treated as an AR HUD");
+        check(why.toString().contains("treated as an AR HUD"), "... and says so: " + why);
+        check(!ArHud.settled(), "... and isn't kept, so it's asked again");
+        why.setLength(0);
+        check(ArHud.present(null, why) && why.length() == 0, "... not again within 30 s, and nothing to log");
+        ArHud.reset();
+        System.out.println("ok    AR HUD detection: " + (checks - before) + " checks");
+        before = checks;
+        check(hmgapi.hook.Hooks.hooked.contains("FakeNavigationCluster.updateTBTTrapInfo/17")
+                && hmgapi.hook.Hooks.hooked.contains("FakeNavigationCluster.updateTBTTrapInfoNew/1"),
+                "the car navigation's two trap calls hooked by name: " + hmgapi.hook.Hooks.hooked);
+        int[] nav = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 60, 14, 15, 16, 17 };
+        int[] w = TrapBar.withBar(nav, 70);
+        check(w[TrapBar.BAR] == 70 && w[12] == 60 && nav[TrapBar.BAR] == 0, "withBar: the level in, the speed limit (60) kept, the original as it was");
+        check(TrapBar.withBar(null, 40)[12] == 255 && TrapBar.withBar(null, 40)[TrapBar.BAR] == 40, "no navigation frame yet: the empty one (no limit) with the level");
+        check(TrapBar.active(50, 1000, 6000, true) && !TrapBar.active(50, 1000, 6001, true), "a level is good for 5 s");
+        check(!TrapBar.active(50, 1000, 2000, false) && !TrapBar.active(0, 1000, 2000, true), "not without a phone guiding, nor at 0");
+        hmgapi.hook.FakeNavigationCluster.bars.clear();
+        TrapBar.resend(null, 50);
+        TrapBar.resend(null, 10);
+        TrapBar.resend(null, 0);
+        check(hmgapi.hook.FakeNavigationCluster.bars.equals(java.util.Arrays.asList(50, 10, 0)) && hmgapi.hook.Points.made == 1,
+                "before the navigation's first frame: 50, 10, then 0 too, on one NavigationCluster made here (review of #7): "
+                        + hmgapi.hook.FakeNavigationCluster.bars + ", made " + hmgapi.hook.Points.made);
+        System.out.println("ok    distance bar in the trap frame: " + (checks - before) + " checks");
+        before = checks;
+        Object[] compass = { 8, 0, 112.5f, 0f, 0, 0, 0, 0, -1 };
+        check(NaviArrival.hold(compass, 1000, 2000) && Integer.valueOf(3).equals(compass[0]) && Integer.valueOf(-3).equals(compass[4]),
+                "the navigation's compass becomes the arrival frame while held");
+        Object[] late = { 8, 0, 112.5f, 0f, 0, 0, 0, 0, -1 };
+        check(!NaviArrival.hold(late, 2000, 2000) && Integer.valueOf(8).equals(late[0]), "the hold lapses by itself");
+        Object[] turn = { 13, 0, 90f, 100f, 0, 0, 0, 30, 0 };
+        check(!NaviArrival.hold(turn, 1000, 2000) && Integer.valueOf(13).equals(turn[0]), "its other frames go through");
+        System.out.println("ok    arrival screen hold in the navigation: " + (checks - before) + " checks");
     }
 }

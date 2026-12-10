@@ -59,7 +59,7 @@ Android Auto's turns also need one of these library builds (`libautoreceiver_inf
 
 | md5 starts | Cars it was built from |
 |---|---|
-| `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206 |
+| `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206, Creta Electric India 260902 |
 | `a0bea1c4` | Ioniq 5 Canada 260206 |
 | `dbfe7bd2` | Ioniq 6 Canada 260206 and US 260903 |
 
@@ -101,7 +101,7 @@ one), a JDK and the Android SDK:
 ```sh
 $HMGAPI_SDK/bin/build-mod.sh projection-tbt out
 HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/test.sh          # the engine: plan, apply, restore
-for t in aaturns cpturns aa-support aa-text settings-import ceev-tbt recipes; do
+for t in aaturns cpturns aa-support aa-text settings-import dipo-part ceev-tbt recipes; do
     HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/tools/$t/test.sh
 done
 ```
@@ -121,7 +121,17 @@ HMG-API has them:
 
 | For | Points | Where it stands |
 |---|---|---|
-| The distance bar under Android Auto and CarPlay, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `framework.navi_tbt_trap_info.bar_graph_level` | not proposed to HMG-API yet |
+| The distance bar under Android Auto, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `.new`, `.bar_graph_level` | proposed in Open-HMG/HMG-API#546 (mapped on the Creta Electric India, missing elsewhere until a stock tree or Car Report maps them); meanwhile by name (below) |
+| Whether the car has an AR HUD ([docs/cluster-turns.md](docs/cluster-turns.md#without-an-ar-hud)) | `framework.usm_manager.hud_ar_view` | proposed in Open-HMG/HMG-API#546, as above; meanwhile by name |
+
+Until then these are reached by name, on classes HMG-API's points give, and fail safe (logged,
+the feature off) where a name isn't there:
+
+- `NavigationCluster.updateTBTTrapInfo` (17 ints) and `updateTBTTrapInfoNew` (one
+  argument), hooked on the class of `framework.navigation_cluster.update_tbt_info`, in the car
+  navigation (`TrapBar`);
+- `NaviTbtTrapInfo`'s `Parcel` constructor and its `barGraphLevel` field (`TrapBar.copy`);
+- `USMManager.getHUD_ARView()`, called on `framework.usm_manager.new` (`ArHud`).
 
 ### Still to come over
 

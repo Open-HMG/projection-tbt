@@ -97,7 +97,19 @@ public final class Tbt extends ModEntry {
                 if (Car.carPlayGuiding(app.context) || (aaGuidance && Car.androidAutoGuiding(app.context))) p.setResult(null);
             }
         };
-        for (String m : NAVI_TBT) mod.hook(null, "framework.navigation_cluster." + m, skip);
+        MethodHook turn = new MethodHook() {
+            @Override
+            protected void beforeHookedMethod(Param p) {
+                if (Car.carPlayGuiding(app.context) || (aaGuidance && Car.androidAutoGuiding(app.context))) {
+                    p.setResult(null);
+                    return;
+                }
+                if (NaviArrival.hold(p.args)) mod.log("navigation: its compass held back for the phone's arrival screen");
+            }
+        };
+        for (String m : NAVI_TBT) mod.hook(null, "framework.navigation_cluster." + m, "update_tbt_info".equals(m) ? turn : skip);
+        TrapBar.install(mod, app.context);
+        NaviArrival.install(mod, app.context);
         mod.log("navigation: turn-by-turn yields to " + (aaGuidance ? "Android Auto and CarPlay" : "CarPlay")
                 + " in " + app.processName);
     }
@@ -153,6 +165,9 @@ public final class Tbt extends ModEntry {
         final android.os.HandlerThread thread = new android.os.HandlerThread("hmgapi-aa-tbt");
         thread.start();
         final android.os.Handler handler = new android.os.Handler(thread.getLooper());
+        // one per process: its heading receiver and speed class loader live as long as GPM,
+        // shared by every connection's turns (a new one per connection was never released)
+        final CarLink car = new CarLink(mod, app.context, "Android Auto turns");
         abstract class OnTurns extends MethodHook {
             abstract void run(AaTurns t, Object[] a);
 
@@ -170,9 +185,20 @@ public final class Tbt extends ModEntry {
                                     if (c == null) return;
                                     turns.put(receiver, t = new AaTurns(app.context, c, handler));
                                     t.standardTurns = WirelessImport.bool(mod, "tbt_standard", false);
+                                    StringBuilder hud = new StringBuilder();
+                                    t.arHud = ArHud.present(app.context, hud);
+                                    t.car = car;
+                                    mod.log("Android Auto: " + (hud.length() > 0 ? hud : "AR HUD: no answer yet, treated as an AR HUD for now")
+                                            + (t.arHud ? "" : "; near views timed by the car's speed"));
                                     mod.log("Android Auto: navigation callback received; cluster bridge created"
                                             + (t.standardTurns ? " (standard turns, intersections from the lanes)" : ""));
                                 }
+                            }
+                            if (t != null && !ArHud.settled()) {
+                                // the car hadn't answered yet (early after a start): ask again
+                                StringBuilder hud = new StringBuilder();
+                                t.arHud = ArHud.present(app.context, hud);
+                                if (hud.length() > 0) mod.log("Android Auto: " + hud + (t.arHud ? "" : "; near views timed by the car's speed"));
                             }
                             if (t != null) OnTurns.this.run(t, args);
                         } catch (Throwable x) {
