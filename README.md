@@ -63,6 +63,14 @@ Android Auto's turns also need one of these library builds (`libautoreceiver_inf
 | `a0bea1c4` | Ioniq 5 Canada 260206 |
 | `dbfe7bd2` | Ioniq 6 Canada 260206 and US 260903 |
 
+With HMG-API 2.0, relocatable recipes (`recipes/aa-tbt*.sites`) cover every Gen5W build of
+the library in the firmware packages we've read. They find the patch's places by what the code
+looks like, which adds eight builds that had no fixed recipe: 2020–21 US cars (Ioniq Electric,
+Kona Electric, Palisade, ...), the Middle East and India (Kona Electric, Tucson, G70, Carnival,
+K8, Telluride, Venue, ...), Brazil (Creta, Kona Electric, Palisade), G70 US and Canada 260903,
+two older Canadian Ioniq 5 builds, and Kia US and Canada 260206 (`e9002b05`). [docs/aa-tbt-sites.md](docs/aa-tbt-sites.md) has which
+builds, and how it was checked.
+
 ## Updating from the Wireless mod 2.x
 
 Until 3.0, turn-by-turn was part of

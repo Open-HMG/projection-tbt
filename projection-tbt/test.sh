@@ -13,9 +13,12 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 R=$T/root
 . "${HMGAPI_SDK:?set HMGAPI_SDK to the unpacked HMG-API mod SDK}/test/lib.sh"
 # its NEMESIS package refuses the NEMESIS packages that send the phone's turns themselves
+# (an SDK from HMG-API 2.0 on makes no NEMESIS packages: nothing to check)
+if [ -f "$HMGAPI_SDK/bin/nemesis-meta.py" ]; then
 d=$(HMGAPI_NEMESIS_CONFLICTS=/dev/null python3 "$HMGAPI_SDK/bin/nemesis-meta.py" depends hmgapi.projection-tbt 'hmgapi@>=1.0' --mod "$M/mod.json")
 if [ "$d" = "hmgapi@>=1.0,!projection.tbt,!enhanced.projection" ]; then echo "ok    NEMESIS package refuses projection.tbt and enhanced.projection"
 else echo "FAIL  NEMESIS package depends: [$d]"; exit 1; fi
+fi
 
 mkdir -p $R/system/app $R/system/lib $R/system/etc/permissions $R/system/onebin/$ONEBIN $R/data/hmgapi/mods $R/data/hmgapi/settings
 : > $R/system/onebin/$ONEBIN/featurexml.cfg
@@ -30,7 +33,9 @@ check "plan has no problems" 0 $rc
 eng apply
 check "apply" 0 $rc
 [ $rc = 0 ] || echo "$out"
-check "nothing on /system changes" "" "$(echo "$out" | grep '/system/' || true)"
+# a "sites" line names a library this made-up unit doesn't have (HMG-API 2.0 says so for a
+# relocatable recipe): a note, not a change
+check "nothing on /system changes" "" "$(echo "$out" | grep '/system/' | grep -v '^sites ' || true)"
 check "no props, no feature files" "" "$(cat $R/settings.txt 2>/dev/null; ls $R/system/etc/permissions)"
 
 eng restore
