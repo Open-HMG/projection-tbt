@@ -1079,6 +1079,8 @@ public final class AaTurnsTest {
         hw("none recommended: Maps'", OFF, OFF_R, "none", s, sr);
         hw("a city turn: never", AaTurns.TURN, TURN_R, "none", s, new int[] { R, 1 });
         check("no lanes: Maps'", AaTurns.highway(OFF, OFF_R, null) == null);
+        check("the log's lanes: left first, * recommended, / within a lane",
+                "S|S|S/sr*|sr*".equals(AaTurns.laneText(laneSet(s, s, new int[] { S, 0, SR, 1 }, sr1))) && "none".equals(AaTurns.laneText(null)));
         check("a keep the library calls a slight turn: by the dump's type",
                 AaTurns.highway(AaTurns.SLIGHT_TURN, KEEP_R, laneSet(s, s, s, sr1)) != null);
 

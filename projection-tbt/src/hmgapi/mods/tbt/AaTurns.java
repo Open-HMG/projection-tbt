@@ -444,6 +444,7 @@ final class AaTurns {
                     : ownNear(ev(), side(), displayType, direction);
             int[] hw = highwayNow();
             if (hw != null) s += ", lanes: event " + hw[0] + " side " + hw[1];
+            if (stepLanesFor == turnId) s += ", step type " + stepType + ", step lanes " + laneText(stepLanes);
             s += n == null ? ", near: none" : ", near: type " + n[0] + " dir " + n[1];
         }
         if (s.equals(lastLog)) return;   // Android Auto sends the same maneuver again about every 1.3 s
@@ -980,6 +981,27 @@ final class AaTurns {
     int side() {
         int[] hw = highwayNow();
         return hw != null ? hw[1] : turnSide;
+    }
+
+    /**
+     * The step's lanes for the log, left lane first, "|" between lanes and "/" between a lane's
+     * arrows, "*" after a recommended one (LaneFrame's shapes: S, sl, sr, L, R, SL, SR, UL, UR;
+     * a number for one it doesn't know); "none" without lanes.
+     */
+    static String laneText(int[][][] lanes) {
+        if (lanes == null || lanes[0].length == 0) return "none";
+        String[] names = { "?", "S", "sl", "sr", "L", "R", "SL", "SR", "UL", "UR" };
+        StringBuilder b = new StringBuilder();
+        for (int k = 0; k < lanes[0].length; k++) {
+            if (k > 0) b.append('|');
+            for (int j = 0; j < lanes[0][k].length; j++) {
+                if (j > 0) b.append('/');
+                int sh = lanes[0][k][j];
+                b.append(sh > 0 && sh < names.length ? names[sh] : String.valueOf(sh));
+                if (lanes[1][k][j] != 0) b.append('*');
+            }
+        }
+        return b.toString();
     }
 
     /** Android Auto's exact maneuver types (the dump's) that are highway ones: keep left/right, off-ramps, forks */
