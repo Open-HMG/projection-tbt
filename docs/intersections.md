@@ -52,7 +52,30 @@ intersection at turns that come without lanes. On the 2026-11-03 captures about 
 the steps had lanes. The library marks a lane recommended, not which of its arrows (see
 ch0iiih-fixes #9), so the instruction only chooses among the recommended lane's arrows.
 Only the main display's arrow follows the lanes: the HUD's turn list keeps Maps' icon.
-Exits, forks, U-turns and roundabouts keep the car's own types, with no side streets.
+U-turns and roundabouts keep the car's own types, with no side streets.
+
+## Highway exits, forks and keep left/right
+
+Maps' maneuver type alone drew some interstate junctions wrong: a "keep right" where one
+lane of five leaves drawn as a fork, an "exit" where the road splits two and two drawn as an
+exit. For Maps' exits, forks and keep left/right that come with their lanes in the step
+message (each lane's arrows, each arrow marked recommended or not), the lanes decide
+(`AaTurns.highway`):
+- **The side** is the way the lanes taken lean, not Maps' side. The lanes taken are those
+  with a recommended arrow; an option lane counts only the way it's taken.
+- **Exit or fork:** a lane "goes on" if it has a straight arrow that isn't the one taken.
+  More lanes going on than lanes that only leave: the road goes on and this leaves it, the
+  car's exit (`EXIT_RIGHT`/`EXIT_LEFT`). Otherwise the road splits: its fork (`FORK_2` with
+  an AR HUD, the take-the-branch views without).
+- **Staying on:** the lanes taken go straight only and the rest all lean one way (keep left
+  past an exit): a straight-on `TURN` with the leaving road beside it, from the lanes.
+- Anything else (no lanes, none or all recommended, the lanes taken leaning both ways):
+  Maps' maneuver, as before. The far icon is always Maps'.
+
+The rule is from how Maps lays out lanes, not yet from highway captures: the 2026-11-03
+drives have none. HMG-API's log line for each maneuver ends `lanes: event … side …` when
+the lanes changed it.
+
 Tested in `tools/aaturns/test.sh`.
 
 CarPlay's standard turns send side streets 0: the lanes method is Android Auto's.

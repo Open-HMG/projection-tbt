@@ -347,6 +347,7 @@ public final class AaTurnsTest {
         noArHud();
         trapBar();
         lanes();
+        highwayLanes();
         noDistance();
         headThisWay();
         awayFromTurn();
@@ -1033,6 +1034,85 @@ public final class AaTurnsTest {
         check("lanesSpan: 72 km/h 500, 18 km/h 200, 200 km/h 1000, none 500",
                 AaTurns.lanesSpan(72f) == 500 && AaTurns.lanesSpan(18f) == 200 && AaTurns.lanesSpan(200f) == 1000
                         && AaTurns.lanesSpan(Float.NaN) == 500);
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** {shape, recommended, ...} per lane, left first, as AaDump.lanes reads them */
+    static int[][][] laneSet(int[]... lanes) {
+        int[][] sh = new int[lanes.length][], rec = new int[lanes.length][];
+        for (int k = 0; k < lanes.length; k++) {
+            sh[k] = new int[lanes[k].length / 2];
+            rec[k] = new int[lanes[k].length / 2];
+            for (int j = 0; j < sh[k].length; j++) {
+                sh[k][j] = lanes[k][2 * j];
+                rec[k][j] = lanes[k][2 * j + 1];
+            }
+        }
+        return new int[][][] { sh, rec };
+    }
+
+    static void hw(String what, int ev, int stepType, String want, int[]... lanes) {
+        int[] r = AaTurns.highway(ev, stepType, laneSet(lanes));
+        String got = r == null ? "none" : r[0] + " " + r[1];
+        check("highway from the lanes: " + what + (got.equals(want) ? "" : " (got " + got + ")"), got.equals(want));
+    }
+
+    /**
+     * Exits, forks and keep left/right drawn as the lanes say, not as Maps' maneuver type says
+     * (event 8 OFF_RAMP, 9 FORK, 14 STRAIGHT; side 1 left, 2 right).
+     */
+    static void highwayLanes() {
+        final int S = 1, SL = 2, SR = 3, L = 4, R = 5, RIGHT = 2, LEFT = 1, METERS = 1;
+        final int FORK = AaTurns.FORK, OFF = AaTurns.OFF_RAMP, KEEP_L = 3, KEEP_R = 4, OFF_R = 22, FORK_R = 26, TURN_R = 8;
+        int[] s = { S, 0 }, sr1 = { SR, 1 }, sl1 = { SL, 1 }, s1 = { S, 1 }, sr = { SR, 0 }, sl = { SL, 0 };
+        hw("Maps' fork, one lane of five leaving right: an exit right", FORK, FORK_R, "8 2", s, s, s, s, sr1);
+        hw("Maps' exit, two and two split: a fork right", OFF, OFF_R, "9 2", s, s, sr1, sr1);
+        hw("an option lane goes on too: three go on, one only leaves: an exit", OFF, OFF_R, "8 2", s, s, new int[] { S, 0, SR, 1 }, sr1);
+        hw("three go on (one an option lane), two only leave: an exit", FORK, FORK_R, "8 2", s, s, new int[] { S, 0, SR, 1 }, sr1, sr1);
+        hw("left lanes veer left, the rest go on, more of them: an exit left", FORK, KEEP_L, "8 1", sl1, s, s, s);
+        hw("two veer left, two veer right: a fork left", FORK, KEEP_L, "9 1", sl1, sl1, sr, sr);
+        hw("Maps says exit right, the lanes leave left: left", OFF, OFF_R, "8 1", sl1, s, s);
+        hw("keep left past an exit: straight on, the exit right", FORK, KEEP_L, "14 2", s1, s1, new int[] { S, 1, SR, 0 }, sr);
+        hw("keep right with the left lanes leaving: straight on, the road left", FORK, KEEP_R, "14 1", sl, s1, s1);
+        hw("lanes taken lean both ways: Maps'", FORK, FORK_R, "none", sl1, s, sr1);
+        hw("every lane recommended: Maps'", OFF, OFF_R, "none", sr1, sr1);
+        hw("none recommended: Maps'", OFF, OFF_R, "none", s, sr);
+        hw("a city turn: never", AaTurns.TURN, TURN_R, "none", s, new int[] { R, 1 });
+        check("no lanes: Maps'", AaTurns.highway(OFF, OFF_R, null) == null);
+        check("the log's lanes: left first, * recommended, / within a lane",
+                "S|S|S/sr*|sr*".equals(AaTurns.laneText(laneSet(s, s, new int[] { S, 0, SR, 1 }, sr1))) && "none".equals(AaTurns.laneText(null)));
+        check("a keep the library calls a slight turn: by the dump's type",
+                AaTurns.highway(AaTurns.SLIGHT_TURN, KEEP_R, laneSet(s, s, s, sr1)) != null);
+
+        // on the cluster, no AR HUD: Maps sends a fork, the lanes make it an exit
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 100f;
+        AaTurns t = own(h, true);
+        t.nextTurn(Dumps.step(FORK_R, "I-85 N", s, s, s, sr1), 0, 33, 0, 0);
+        t.nextTurn("I-85 N", RIGHT, FORK, -1, 0);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        String g = calls();
+        check("no AR HUD: Maps' fork right with one exit lane is the exit's near view (17 at 0): " + g, g.contains("tbt 17 0 0.0"));
+        // the next step, its lanes say nothing: Maps' fork
+        t.nextTurn(Dumps.step(FORK_R, "I-285 E", s, s), 0, 33, 0, 0);
+        t.nextTurn("I-285 E", RIGHT, FORK, -1, 0);
+        h.advance(2000);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        g = calls();
+        check("the next step without a recommended lane: Maps' fork (19 at 0): " + g, g.contains("tbt 19 0 0.0"));
+
+        // the AR HUD: Maps' exit at a two-and-two split is FORK_2 (25) at 90
+        c = new Cluster();
+        AaTurns a = new AaTurns(new android.content.Context(), c, new Handler());
+        a.standardTurns = true;
+        a.status(1);
+        a.nextTurn(Dumps.step(OFF_R, "GA-400 N", s, s, sr1, sr1), 0, 33, 0, 0);
+        a.nextTurn("GA-400 N", RIGHT, OFF, -1, 0);
+        a.nextTurnDistance(300, 20, 300, METERS);
+        g = calls();
+        check("AR HUD: Maps' exit, lanes two and two: FORK_2 (25) at 90: " + g, g.contains("tbt 25 0 90.0 300.0"));
         Car.unit = Car.DISTANCE_MILES;
     }
 

@@ -148,6 +148,9 @@ final class AaTurns {
      * traffic: types 32, 33, 43, 44) into the same event as counterclockwise ones.
      */
     int stepType = -1;
+    /** the step's lanes from its navigation message ({shapes, recommended}, AaDump.lanes), for turnId stepLanesFor */
+    int[][][] stepLanes;
+    int stepLanesFor = -1;
     /**
      * This connection has guided through a clockwise roundabout: the roundabouts in the turns
      * ahead (which come with no exact type) are drawn clockwise too. Traffic keeps to one side
@@ -281,6 +284,8 @@ final class AaTurns {
                 lanesNow = null;
                 lanesLast = false;
                 stepType = AaDump.maneuverType(step);
+                stepLanes = AaDump.lanes(step);
+                stepLanesFor = turnId;
                 departBearing = stepType == AaDump.DEPART ? AaDump.headBearing(AaDump.road(step)) : -1;
                 head();
                 if (AaDump.clockwise(stepType)) clockwiseSeen = true;
@@ -435,8 +440,11 @@ final class AaTurns {
         String s = "[projection-tbt] AA turn: event " + event + " side " + turnSide + " angle " + turnAngle
                 + " number " + turnNumber + " -> type " + displayType + " dir " + direction;
         if (standardTurns) {
-            int[] n = arHud || event == DESTINATION ? standard(event, turnSide, displayType, direction, GUIDE_WINDOW)
-                    : ownNear(event, turnSide, displayType, direction);
+            int[] n = arHud || event == DESTINATION ? standard(ev(), side(), displayType, direction, GUIDE_WINDOW)
+                    : ownNear(ev(), side(), displayType, direction);
+            int[] hw = highwayNow();
+            if (hw != null) s += ", lanes: event " + hw[0] + " side " + hw[1];
+            if (stepLanesFor == turnId) s += ", step type " + stepType + ", step lanes " + laneText(stepLanes);
             s += n == null ? ", near: none" : ", near: type " + n[0] + " dir " + n[1];
         }
         if (s.equals(lastLog)) return;   // Android Auto sends the same maneuver again about every 1.3 s
@@ -719,7 +727,7 @@ final class AaTurns {
         } else if (standardTurns) {
             int[] s;
             if (arHud) {
-                s = standard(event, turnSide, displayType, direction, meters);
+                s = standard(ev(), side(), displayType, direction, meters);
             } else {
                 s = own(n);
                 nr = nearNow;
@@ -814,7 +822,9 @@ final class AaTurns {
             nearNow = false;
             return standard(event, turnSide, displayType, direction, meters);
         }
-        int[] f = ownNear(event, turnSide, displayType, direction);
+        int[] f = ownNear(ev(), side(), displayType, direction);
+        int[] hw = highwayNow();
+        if (hw != null && hw[0] == STRAIGHT) f = new int[] { TYPE_TURN, 0 };   // staying on: the lanes draw the road that leaves
         int m = nearMeters(n);
         boolean rb = f != null && (f[0] == TYPE_ROUNDABOUT_LEFT || f[0] == TYPE_ROUNDABOUT_RIGHT);
         float v = speed(n);
@@ -952,6 +962,114 @@ final class AaTurns {
         if (road != null) for (byte b : road) k.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
         return k.toString();
     }
+    /**
+     * Highway maneuvers (exits, forks, keep left/right) as the step's lanes say they are,
+     * {event, side}, or null (not one, no lanes, or the lanes don't say): see highway().
+     */
+    int[] highwayNow() {
+        if (!standardTurns || stepLanesFor != turnId) return null;
+        return highway(event, stepType, stepLanes);
+    }
+
+    /** the maneuver to draw near it: the lanes' where they say (highwayNow), else Maps' */
+    int ev() {
+        int[] hw = highwayNow();
+        return hw != null ? hw[0] : event;
+    }
+
+    /** its side, as ev() */
+    int side() {
+        int[] hw = highwayNow();
+        return hw != null ? hw[1] : turnSide;
+    }
+
+    /**
+     * The step's lanes for the log, left lane first, "|" between lanes and "/" between a lane's
+     * arrows, "*" after a recommended one (LaneFrame's shapes: S, sl, sr, L, R, SL, SR, UL, UR;
+     * a number for one it doesn't know); "none" without lanes.
+     */
+    static String laneText(int[][][] lanes) {
+        if (lanes == null || lanes[0].length == 0) return "none";
+        String[] names = { "?", "S", "sl", "sr", "L", "R", "SL", "SR", "UL", "UR" };
+        StringBuilder b = new StringBuilder();
+        for (int k = 0; k < lanes[0].length; k++) {
+            if (k > 0) b.append('|');
+            for (int j = 0; j < lanes[0][k].length; j++) {
+                if (j > 0) b.append('/');
+                int sh = lanes[0][k][j];
+                b.append(sh > 0 && sh < names.length ? names[sh] : String.valueOf(sh));
+                if (lanes[1][k][j] != 0) b.append('*');
+            }
+        }
+        return b.toString();
+    }
+
+    /** Android Auto's exact maneuver types (the dump's) that are highway ones: keep left/right, off-ramps, forks */
+    static boolean highwayType(int t) {
+        return t == 3 || t == 4 || (t >= 21 && t <= 26);
+    }
+
+    /**
+     * What a highway maneuver is, from the step's lanes rather than Maps' maneuver type:
+     * {event, side} or null. Only for Maps' exits, forks and keep left/right. The lanes taken
+     * are those with a recommended direction (an option lane counts only the way it's taken);
+     * a lane "goes on" if it has a straight-ahead arrow that isn't the one taken.
+     * - The lanes taken don't go straight, and lean one way: that side. More lanes go on than
+     *   lanes are taken only to leave: the road goes on and this leaves it, an exit
+     *   (OFF_RAMP). Otherwise the road splits: a fork (FORK).
+     * - The lanes taken go straight only, and every other lane leans one way: staying on the
+     *   road while those leave it (STRAIGHT, side: where they go). The car draws a
+     *   straight-on turn with the leaving road beside it (laneDiagram).
+     * - Anything else (not a highway maneuver, no lanes, none or all recommended, lanes taken
+     *   leaning both ways): null, Maps' own maneuver.
+     */
+    static int[] highway(int ev, int stepType, int[][][] lanes) {
+        if (ev != OFF_RAMP && ev != FORK && !highwayType(stepType)) return null;
+        if (lanes == null) return null;
+        int[][] shapes = lanes[0], rec = lanes[1];
+        int taken = 0, others = 0, goOn = 0, leaveOnly = 0;
+        boolean tS = false, tL = false, tR = false, oS = false, oL = false, oR = false;
+        for (int k = 0; k < shapes.length; k++) {
+            boolean in = false, on = false;
+            for (int j = 0; j < shapes[k].length; j++) {
+                if (rec[k][j] != 0) in = true;
+                else if (lean(shapes[k][j]) == 0) on = true;
+            }
+            if (in) taken++;
+            else others++;
+            if (on) goOn++;
+            else if (in) leaveOnly++;
+            for (int j = 0; j < shapes[k].length; j++) {
+                if (in && rec[k][j] == 0) continue;   // an option lane: only the way it's taken counts
+                int lean = lean(shapes[k][j]);
+                if (lean == NO_ANGLE) continue;
+                if (in) {
+                    if (lean == 0) tS = true;
+                    else if (lean < 0) tL = true;
+                    else tR = true;
+                } else {
+                    if (lean == 0) oS = true;
+                    else if (lean < 0) oL = true;
+                    else oR = true;
+                }
+            }
+        }
+        if (taken == 0 || others == 0) return null;
+        if (!tS && tL != tR) return new int[] { goOn > leaveOnly ? OFF_RAMP : FORK, tR ? RIGHT : LEFT };
+        if (tS && !tL && !tR && !oS && oL != oR) return new int[] { STRAIGHT, oR ? RIGHT : LEFT };
+        return null;
+    }
+
+    /** a dump lane shape (LaneFrame's) as a lean: 0 straight, -1 left, 1 right, NO_ANGLE U-turns and unknown */
+    static int lean(int shape) {
+        switch (shape) {
+            case LaneFrame.S: return 0;
+            case LaneFrame.SL: case LaneFrame.L: case LaneFrame.SHL: return -1;
+            case LaneFrame.SR: case LaneFrame.R: case LaneFrame.SHR: return 1;
+            default: return NO_ANGLE;
+        }
+    }
+
     /** with an AR HUD, a TURN with no lanes yet shows the plain instruction until this close (m), then goes out without them */
     static final int LANE_WAIT_M = 150;
 
@@ -1337,6 +1455,7 @@ final class AaTurns {
         laneKey = "";
         lanesNow = null;
         laneWant = null;
+        stepLanes = null;
         lanesWindow.release();
         lanesOn = false;
         clearRemain();
