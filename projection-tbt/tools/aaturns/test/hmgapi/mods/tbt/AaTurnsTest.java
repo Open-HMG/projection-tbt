@@ -233,9 +233,9 @@ public final class AaTurnsTest {
         d.nextTurnDistance(1600, 0, 1000, MILES | 0x200 | 1 << 10);
         d.nextTurnDistance(3200, 0, 2000, MILES | 0x200 | 2 << 10);
         d.nextTurn(null, 0, 67, 0, 3);
-        expect("turns ahead: exit right 81, fork with no side 172, destination on the right 113 (none 64)",
-                "list {1 81 0 [Exit 5] [] " + (800 / 1609f) + " 2} {2 172 0 [Y] [] " + (1600 / 1609f) + " 2} {3 113 0 [Home] [] "
-                        + (3200 / 1609f) + " 2}", "hud f202ac5100" + utf16("Split"));
+        expect("turns ahead: exit right 173 (the ramp leaving), fork with no side 172, destination on the right 113 (none 64)",
+                "list {1 173 0 [Exit 5] [] " + (800 / 1609f) + " 2} {2 172 0 [Y] [] " + (1600 / 1609f) + " 2} {3 113 0 [Home] [] "
+                        + (3200 / 1609f) + " 2}", "hud f202acad00" + utf16("Split"));
         check("turns ahead: unknown, merge, depart: straight (65)",
                 AaTurns.aheadType(0, 0, -1) == 65 && AaTurns.aheadType(10, 0, -1) == 65 && AaTurns.aheadType(1, 0, -1) == 65);
         check("turns ahead: on-ramp right 173, left 174; ferry 176; name change left 70",
@@ -347,6 +347,7 @@ public final class AaTurnsTest {
         noArHud();
         trapBar();
         lanes();
+        clusterIcons();
         noDistance();
         headThisWay();
         awayFromTurn();
@@ -1033,6 +1034,76 @@ public final class AaTurnsTest {
         check("lanesSpan: 72 km/h 500, 18 km/h 200, 200 km/h 1000, none 500",
                 AaTurns.lanesSpan(72f) == 500 && AaTurns.lanesSpan(18f) == 200 && AaTurns.lanesSpan(200f) == 1000
                         && AaTurns.lanesSpan(Float.NaN) == 500);
+        Car.unit = Car.DISTANCE_MILES;
+    }
+
+    /** the far card for one maneuver, as nextTurn sets it: "type dir" */
+    static String card(int ev, int side, int stepType) {
+        AaTurns t = new AaTurns(new android.content.Context(), new Cluster(), new Handler());
+        t.event = ev;
+        t.stepType = stepType;
+        if (ev == AaTurns.ON_RAMP || ev == AaTurns.OFF_RAMP || ev == AaTurns.FORK || ev == AaTurns.FERRY_BOAT || ev == AaTurns.FERRY_TRAIN) t.setRampType(ev, side);
+        else t.setTurnType(ev, side);
+        return t.displayType + " " + t.direction;
+    }
+
+    static void card(String what, int ev, int side, int stepType, String want) {
+        String got = card(ev, side, stepType);
+        check("cluster card: " + what + (got.equals(want) ? "" : " (got " + got + ")"), got.equals(want));
+    }
+
+    /**
+     * The far cards from gen5w-garage's cluster-icons (a US Ioniq 5 on 260903, filmed parked):
+     * forks the Y cards, exits the ramp leaving, keeps the bear-off cards, merges the S-curve.
+     */
+    static void clusterIcons() {
+        final int RIGHT = 2, LEFT = 1, METERS = 1;
+        card("fork right: the Y, right (144)", AaTurns.FORK, RIGHT, 26, "144 0");
+        card("fork left: the Y, left (145)", AaTurns.FORK, LEFT, 25, "145 0");
+        card("fork with no side: 172", AaTurns.FORK, 3, -1, "172 0");
+        card("exit right: the ramp leaving right (173)", AaTurns.OFF_RAMP, RIGHT, 22, "173 30");
+        card("exit left: 174", AaTurns.OFF_RAMP, LEFT, 21, "174 330");
+        card("exit with no side: 172", AaTurns.OFF_RAMP, 3, -1, "172 0");
+        card("on-ramp right: 173, as before", AaTurns.ON_RAMP, RIGHT, 14, "173 30");
+        card("on-ramp U-turn left (19): 72", AaTurns.ON_RAMP, LEFT, 19, "72 270");
+        card("on-ramp U-turn right (20): 73", AaTurns.ON_RAMP, RIGHT, 20, "73 270");
+        card("on-ramp sharp right (18): 68", AaTurns.ON_RAMP, RIGHT, 18, "68 135");
+        card("keep right (4): bear right, the road going on (147)", AaTurns.SLIGHT_TURN, RIGHT, 4, "147 30");
+        card("keep left (3): 149", AaTurns.SLIGHT_TURN, LEFT, 3, "149 330");
+        card("a slight turn (6): 66, as before", AaTurns.SLIGHT_TURN, RIGHT, 6, "66 30");
+        card("a slight turn with no dump: 71, as before", AaTurns.SLIGHT_TURN, LEFT, -1, "71 330");
+        card("merge right: the S-curve onto the road on the right (81)", AaTurns.MERGE, RIGHT, 28, "81 30");
+        card("merge left: 82", AaTurns.MERGE, LEFT, 27, "82 330");
+        card("merge with no side: straight", AaTurns.MERGE, 3, 29, "65 0");
+        card("train ferry: 176, as the boat", AaTurns.FERRY_TRAIN, 0, -1, "176 0");
+        check("turns ahead: fork right 144, left 145; exit left 174; merge right 81, none 65",
+                AaTurns.aheadType(AaTurns.FORK, RIGHT, -1) == 144 && AaTurns.aheadType(AaTurns.FORK, LEFT, -1) == 145
+                        && AaTurns.aheadType(AaTurns.OFF_RAMP, LEFT, -1) == 174 && AaTurns.aheadType(AaTurns.MERGE, RIGHT, -1) == 81
+                        && AaTurns.aheadType(AaTurns.MERGE, 0, -1) == 65);
+
+        // the near view of a keep (no AR HUD): TURN at 45 with the road going on (5), not a bare arrow
+        Car.unit = Car.DISTANCE_KM;
+        c = new Cluster();
+        Handler h = new Handler();
+        kmh = 100f;
+        AaTurns t = own(h, true);
+        t.nextTurn(Dumps.step(4, "I-85 N"), 0, 33, 0, 0);
+        t.nextTurn("I-85 N", RIGHT, AaTurns.SLIGHT_TURN, -1, 0);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        String g = calls();
+        check("keep right near: TURN 13 with ahead + right (5) at 45: " + g, g.contains("tbt 13 5 45.0"));
+        t.nextTurn(Dumps.step(3, "I-285 W"), 0, 33, 0, 0);
+        t.nextTurn("I-285 W", LEFT, AaTurns.SLIGHT_TURN, -1, 0);
+        h.advance(2000);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        g = calls();
+        check("keep left near: 8193 at 315: " + g, g.contains("tbt 13 8193 315.0"));
+        t.nextTurn(Dumps.step(5, "Oak Ave"), 0, 33, 0, 0);
+        t.nextTurn("Oak Ave", LEFT, AaTurns.SLIGHT_TURN, -1, 0);
+        h.advance(2000);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        g = calls();
+        check("a plain slight left near: no side streets, as before: " + g, g.contains("tbt 13 0 315.0"));
         Car.unit = Car.DISTANCE_MILES;
     }
 

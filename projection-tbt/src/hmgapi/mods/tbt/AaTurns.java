@@ -148,6 +148,14 @@ final class AaTurns {
      * traffic: types 32, 33, 43, 44) into the same event as counterclockwise ones.
      */
     int stepType = -1;
+    /** Android Auto's exact keep and ramp maneuver types (NavigationManeuver, as the dump has them) */
+    static final int KEEP_LEFT = 3, KEEP_RIGHT = 4, RAMP_SHARP_LEFT = 17, RAMP_SHARP_RIGHT = 18,
+            RAMP_U_LEFT = 19, RAMP_U_RIGHT = 20;
+
+    /** this step is Maps' keep left/right (a slight turn to the library) */
+    boolean isKeep() {
+        return event == SLIGHT_TURN && (stepType == KEEP_LEFT || stepType == KEEP_RIGHT);
+    }
     /**
      * This connection has guided through a clockwise roundabout: the roundabouts in the turns
      * ahead (which come with no exact type) are drawn clockwise too. Traffic keeps to one side
@@ -393,7 +401,7 @@ final class AaTurns {
                 sendRoad(road);
                 setTurnType(ev, turnSide);
                 break;
-            case ON_RAMP: case OFF_RAMP: case FORK: case FERRY_BOAT:
+            case ON_RAMP: case OFF_RAMP: case FORK: case FERRY_BOAT: case FERRY_TRAIN:
                 sendRoad(road);
                 setRampType(ev, turnSide);
                 break;
@@ -418,7 +426,7 @@ final class AaTurns {
                 break;
             default:
                 logTurn();
-                return;   // ROUNDABOUT_ENTER, FERRY_TRAIN: not for the cluster
+                return;   // ROUNDABOUT_ENTER: not for the cluster
         }
         hasTurn = true;
         logTurn();
@@ -753,6 +761,9 @@ final class AaTurns {
                     bar = 0;
                     sides = 65535;
                 }
+                // a keep with no lanes to draw it: the road going on ahead and the branch taken
+                // (cluster-icons: 13 at 45 with 5, at 315 with 8193), not a bare arrow
+                if (lane == null && type == TYPE_TURN && isKeep()) sides = 1 | roadBit(dir > 180 ? dir - 360 : dir);
             }
         }
         if (!nr && !arHud && metric()) dist = NearWindow.mapsShown(meters);   // the far card in Maps' own steps too
@@ -1133,12 +1144,21 @@ final class AaTurns {
 
     void setTurnType(int ev, int side) {
         switch (ev) {
-            case STRAIGHT: case MERGE: case DEPART:   // a depart step: straight, never the last route's arrow
+            case STRAIGHT: case DEPART:   // a depart step: straight, never the last route's arrow
                 displayType = 65;
                 direction = 0;
                 break;
+            case MERGE:
+                // the cluster's S-curve onto a road beside (81 right, 82 left; gen5w-garage's
+                // cluster-icons, US Ioniq 5 260903); no side: straight
+                set(side, 81, 30, 82, 330);
+                break;
             case SLIGHT_TURN:
-                set(side, 66, 30, 71, 330);
+                // Maps' keep left/right (the dump's exact type; the library folds them into slight
+                // turns): the car navigation's bear-off cards with the road going on (147 right,
+                // 149 left), not a slight turn at a junction
+                if (isKeep()) set(side, 147, 30, 149, 330);
+                else set(side, 66, 30, 71, 330);
                 break;
             case TURN:
                 set(side, 67, 90, 70, 270);
@@ -1181,7 +1201,16 @@ final class AaTurns {
     }
 
     void setRampType(int ev, int side) {
-        if (ev == ON_RAMP) {
+        // Codes from gen5w-garage's cluster-icons (a US Ioniq 5 on 260903, filmed parked): 173/174
+        // draw a ramp leaving right/left, 144/145 a Y fork, 72/73 a U-turn, 68/69 a sharp turn.
+        // 81/82 (used for exits before) draw an S-curve onto a road beside: merges now.
+        if (ev == ON_RAMP && (stepType == RAMP_U_LEFT || stepType == RAMP_U_RIGHT)) {
+            displayType = stepType == RAMP_U_RIGHT ? 73 : 72;
+            direction = 270;
+        } else if (ev == ON_RAMP && (stepType == RAMP_SHARP_LEFT || stepType == RAMP_SHARP_RIGHT)) {
+            displayType = stepType == RAMP_SHARP_RIGHT ? 68 : 69;
+            direction = stepType == RAMP_SHARP_RIGHT ? 135 : 225;
+        } else if (ev == ON_RAMP || ev == OFF_RAMP) {
             if (side == RIGHT) {
                 displayType = 173;
                 direction = 30;
@@ -1192,22 +1221,11 @@ final class AaTurns {
                 displayType = 172;
                 direction = 0;
             }
-        } else if (ev == OFF_RAMP) {
-            if (side == RIGHT) {
-                displayType = 81;
-                direction = 30;
-            } else if (side == LEFT) {
-                displayType = 82;
-                direction = 330;
-            } else {
-                displayType = 86;
-                direction = 0;
-            }
         } else if (ev == FORK) {
             // no side: the plain one (otherwise the last maneuver's icon stayed on)
-            displayType = side == RIGHT ? 173 : side == LEFT ? 174 : 172;
+            displayType = side == RIGHT ? 144 : side == LEFT ? 145 : 172;
             direction = 0;
-        } else if (ev == FERRY_BOAT) {
+        } else if (ev == FERRY_BOAT || ev == FERRY_TRAIN) {
             displayType = 176;
             direction = 0;
         }
@@ -1527,11 +1545,12 @@ final class AaTurns {
             case TURN: case NAME_CHANGE: return r ? 67 : l ? 70 : 65;
             case SHARP_TURN: return r ? 68 : l ? 69 : 65;
             case U_TURN: return r ? 73 : 72;
-            case ON_RAMP: case FORK: return r ? 173 : l ? 174 : 172;
-            case OFF_RAMP: return r ? 81 : l ? 82 : 86;
+            case ON_RAMP: case OFF_RAMP: return r ? 173 : l ? 174 : 172;
+            case FORK: return r ? 144 : l ? 145 : 172;
+            case MERGE: return r ? 81 : l ? 82 : 65;
             case FERRY_BOAT: case FERRY_TRAIN: return 176;
             case DESTINATION: return r ? DEST_RIGHT : l ? DEST_LEFT : DEST_AHEAD;
-            default: return 65;   // straight, merge, depart, unknown
+            default: return 65;   // straight, depart, unknown
         }
     }
 
