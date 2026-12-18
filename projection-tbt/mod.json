@@ -376,7 +376,14 @@
         "recipes/aa-tbt-e9002b05.recipe"
       ],
       "libExSLNavi.so": [
-        "recipes/navi-side-streets-caa8d4c2.recipe"
+        "recipes/navi-side-streets-caa8d4c2.recipe",
+        "recipes/navi-side-streets-088cf9ea.recipe",
+        "recipes/navi-side-streets-7bb2a1f2.recipe",
+        "recipes/navi-side-streets-8c4509bb.recipe",
+        "recipes/navi-side-streets-9be4d1bd.recipe",
+        "recipes/navi-side-streets-9dd24388.recipe",
+        "recipes/navi-side-streets-ba578da5.recipe",
+        "recipes/navi-side-streets-d3613135.recipe"
       ]
     }
   }

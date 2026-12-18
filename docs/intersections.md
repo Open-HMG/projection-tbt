@@ -30,7 +30,21 @@ applied".
 
 | Engine (md5) | Cars | Recipe |
 |---|---|---|
-| `caa8d4c2…` (69,612,256 bytes) | US Ioniq 5 NEEV23, 260507 | `recipes/navi-side-streets-caa8d4c2.recipe` |
+| `caa8d4c2…` (69,612,256 bytes) | US 260507 and Canada 260206 (e.g. US Ioniq 5 NEEV23, 260507) | `recipes/navi-side-streets-caa8d4c2.recipe` |
+| `d3613135…` (73,219,312 bytes) | US and Canada 260903, and the 2025-26 Niro's 261020 | `recipes/navi-side-streets-d3613135.recipe` |
+| `088cf9ea…` (69,402,256 bytes) | Middle East 260326 | `recipes/navi-side-streets-088cf9ea.recipe` |
+| `9dd24388…` (70,062,960 bytes) | Brazil 260415 | `recipes/navi-side-streets-9dd24388.recipe` |
+| `7bb2a1f2…` (73,481,456 bytes) | Indonesia and Singapore 260907 | `recipes/navi-side-streets-7bb2a1f2.recipe` |
+| `8c4509bb…` (69,780,336 bytes) | India 260430 | `recipes/navi-side-streets-8c4509bb.recipe` |
+| `9be4d1bd…` (73,202,928 bytes) | India 260902 (Creta Electric) | `recipes/navi-side-streets-9be4d1bd.recipe` |
+| `ba578da5…` (69,825,408 bytes) | Japan 260729 | `recipes/navi-side-streets-ba578da5.recipe` |
+
+Korea (260902, engine `62c8a08e…`) needs none: there `IsSupportSideStreet()` already says
+yes. The engines keep the flag at one of two places: +0x139 in the engines up to July 2026,
++0x147 in the September 2026 ones. Each recipe has its own build's offsets and hashes, and
+refuses every other engine in the table (`tools/recipes/test.sh`). The Middle East engine's
+check also says yes for one nation besides Korea, so some cars there may have side streets
+already; the recipe changes nothing for them.
 
 **Not yet checked on a car.** What a drive with the car's own navigation should show:
 
@@ -54,7 +68,8 @@ It finds everything by exported symbol and instruction pattern (the flag's offse
 `CInformation`'s constructor, the one read in each of the three functions), so it works on
 other builds of the same code. Anything unexpected stops it with an error and no recipe.
 Add the recipe to `mod.json` (`hooks.native`, `libExSLNavi.so`) and the engine to the table
-above and to `tools/recipes/test.sh`. The engine comes from the car
+above and to `tools/recipes/test.sh`, which also checks with `tools/navi/recipe-refuses.py`
+that it writes nothing on any other engine there. The engine comes from the car
 (`/data/data/com.mnsoft.navi/BIN/libExSLNavi.so`, read-only adb pull). It's the
 manufacturer's: never commit it.
 
