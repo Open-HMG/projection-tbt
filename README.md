@@ -51,11 +51,16 @@ How it works, in short:
 ## Cars
 
 The list is `system` in [`projection-tbt/mod.json`](projection-tbt/mod.json): the same
-models, regions and head unit software as the Wireless mod 2.2, without needing the
+models, regions and head unit software as the Wireless mod, without needing the
 Wi-Fi hardware. It needs a hook map for the car in HMG-API
-([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)). That is
+52 of the 54 builds HMG-API has a map for, in the USA, Canada, Korea, Brazil, the Middle
+East, India, Japan, Singapore and Indonesia; not yet the Kia EV6 in Korea (260902) and
+India (260430). The builds were added from stock files; as the status above says, none of
+them has run this mod on a car yet.
 
-Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`):
+Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`);
+every build in the list has one:
 
 | md5 starts | Cars it was built from |
 |---|---|
