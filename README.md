@@ -51,17 +51,27 @@ How it works, in short:
 ## Cars
 
 The list is `system` in [`projection-tbt/mod.json`](projection-tbt/mod.json): the same
-models, regions and head unit software as the Wireless mod 2.2, without needing the
+models, regions and head unit software as the Wireless mod, without needing the
 Wi-Fi hardware. It needs a hook map for the car in HMG-API
-([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)). That is
+52 of the 54 builds HMG-API has a map for, in the USA, Canada, Korea, Brazil, the Middle
+East, India, Japan, Singapore and Indonesia; not yet the Kia EV6 in Korea (260902) and
+India (260430). The builds were added from stock files; as the status above says, none of
+them has run this mod on a car yet.
 
-Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`):
+Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`);
+every build in the list has one:
 
 | md5 starts | Cars it was built from |
 |---|---|
 | `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206 |
 | `a0bea1c4` | Ioniq 5 Canada 260206 |
 | `dbfe7bd2` | Ioniq 6 Canada 260206 and US 260903 |
+| `c4fbccdf` | G70 Middle East 260326, Hyundai India 260430 (V010) |
+| `90e39902` | G70 Canada and US 260903 |
+| `7f8fbddd` | Hyundai Brazil 260415 (Creta, Kona Electric, Palisade) |
+| `c35367d5` | Hyundai US 260507 (Elantra, Sonata, Santa Fe, Kona, Palisade 2020-22, Ioniq) |
+| `e9002b05` | Kia Canada 260206 (Niro, Sportage, Seltos, Forte, Soul, Carnival, Telluride) |
 
 ## With the Wireless mod
 
