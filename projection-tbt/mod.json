@@ -368,7 +368,12 @@
       "libautoreceiver_infobank.so": [
         "recipes/aa-tbt-48ee793a.recipe",
         "recipes/aa-tbt-a0bea1c4.recipe",
-        "recipes/aa-tbt-dbfe7bd2.recipe"
+        "recipes/aa-tbt-dbfe7bd2.recipe",
+        "recipes/aa-tbt-c4fbccdf.recipe",
+        "recipes/aa-tbt-90e39902.recipe",
+        "recipes/aa-tbt-7f8fbddd.recipe",
+        "recipes/aa-tbt-c35367d5.recipe",
+        "recipes/aa-tbt-e9002b05.recipe"
       ],
       "libExSLNavi.so": [
         "recipes/navi-side-streets-caa8d4c2.recipe"

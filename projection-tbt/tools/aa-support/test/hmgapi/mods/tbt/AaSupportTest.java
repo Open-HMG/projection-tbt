@@ -145,6 +145,9 @@ public final class AaSupportTest {
         check(AaTbtSupport.supportsDigest("48ee793af8b86052503b8c952b034731"), "existing US library retained");
         check(AaTbtSupport.supportsDigest("a0bea1c4992ea983a8190c4e032d7190"), "existing Canadian library retained");
         check(AaTbtSupport.supportsDigest("dbfe7bd2e36152a50f97fed612cf6326"), "CEEV library has an exact recipe");
+        for (String digest : new String[] {"c4fbccdf63f7d823f24010afec43c937", "90e39902f4c577cf10cd5b9afa299419",
+                "7f8fbddd1622690bc259dfeb730ccd64", "c35367d5b2861590e4af4bd76c65ff27", "e9002b058cd5e7388b295bee038f05e8"})
+            check(AaTbtSupport.supportsDigest(digest), digest + ": ported library has an exact recipe");
         check(!AaTbtSupport.supportsDigest(null), "unknown digest rejected");
         check(!AaTbtSupport.supportsDigest(""), "empty digest rejected");
         check(!AaTbtSupport.supportsDigest("48ee793af8b86052503b8c952b034730"), "different library rejected");
