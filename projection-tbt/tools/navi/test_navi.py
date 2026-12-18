@@ -113,6 +113,28 @@ open(os.path.join(OUT, "nogate.so"), "wb").write(elf(nogate))
 r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "side-streets-recipe.py"), os.path.join(OUT, "nogate.so")], capture_output=True, text=True)
 check("recipe: no IsSupportSideStreet: no recipe", r.returncode != 0 and r.stdout == "")
 
+# ---- recipe-refuses: a recipe made for one build of the engine writes nothing on another
+moved = {k: (at, code.replace(struct.pack("<H", 0x0139), struct.pack("<H", 0x0147))
+                     .replace(struct.pack("<H", 0x3139), struct.pack("<H", 0x3147))) for k, (at, code) in funcs.items()}
+lib2 = os.path.join(OUT, "navi-synthetic-147.so")
+open(lib2, "wb").write(elf(moved))
+rec2 = os.path.join(OUT, "navi-synthetic-147.recipe")
+r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "side-streets-recipe.py"), lib2, "--out", rec2], capture_output=True, text=True)
+check("recipe: the same code with the flag at +0x147", r.returncode == 0 and "flag +0x147" in r.stderr)
+refuses = lambda rc, *libs: subprocess.run([sys.executable, "-I", os.path.join(HERE, "recipe-refuses.py"), rc] + list(libs),
+                                          capture_output=True, text=True)
+rec1 = os.path.join(OUT, "navi-synthetic.recipe")
+r = refuses(rec1, lib2)
+check("refuses: the +0x139 recipe on the +0x147 build: mismatch", r.returncode == 0 and r.stdout.startswith("mismatch"))
+r = refuses(rec2, lib)
+check("refuses: the +0x147 recipe on the +0x139 build: mismatch", r.returncode == 0 and r.stdout.startswith("mismatch"))
+r = refuses(rec1, lib)
+check("refuses: a recipe on its own build applies, and that fails the control",
+      r.returncode == 1 and r.stdout.startswith("applies"))
+r = refuses(rec1, os.path.join(OUT, "navi-synthetic.patched.so"))
+check("refuses: on its own patched build: already, and that fails the control",
+      r.returncode == 1 and r.stdout.startswith("already"))
+
 r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "engine-check.py"), lib], capture_output=True, text=True)
 try:
     prof = json.loads(r.stdout)
