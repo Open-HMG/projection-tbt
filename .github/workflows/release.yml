@@ -37,7 +37,7 @@ jobs:
 
   ci:
     needs: version
-    uses: Open-HMG/HMG-API/.github/workflows/mod.yml@7f4da1426710f971f2652605151ae0e7648f9ae0
+    uses: Open-HMG/HMG-API/.github/workflows/mod.yml@64bd9d5157bdcc4c4a1fa203cbb7da030da1a79b
 
   release:
     needs: ci
