@@ -9,7 +9,7 @@ public final class Cluster {
     public final List<String> calls = new ArrayList<String>();
 
     void rec(String s) { calls.add(s); }
-    static String hex(byte[] b) {
+    public static String hex(byte[] b) {
         StringBuilder s = new StringBuilder();
         int end = b.length;
         while (end > 1 && b[end - 1] == 0) end--;   // trailing zeros left out

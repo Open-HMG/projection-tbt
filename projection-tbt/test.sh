@@ -1,7 +1,7 @@
 #!/bin/sh
 # Off-car test of the turn-by-turn mod on the patch engine. It changes no stock file (its
 # hooks and its library patches are in memory), so no car files are needed: the plan must be
-# clean, the apply adds only the road-graph reader's library, and a restore removes it.
+# clean and the apply changes nothing on /system.
 # Runs with the HMG-API mod SDK (HMGAPI_SDK, set by the mod workflow).
 #   HMGAPI_SDK=<sdk> projection-tbt/test.sh [product] [onebin]
 set -e
@@ -30,8 +30,7 @@ check "plan has no problems" 0 $rc
 eng apply
 check "apply" 0 $rc
 [ $rc = 0 ] || echo "$out"
-has "road-graph reader added" "/system/lib/libtbtnavigraph.so" "$out"
-check "nothing else on /system changes" "" "$(echo "$out" | grep '/system/' | grep -v libtbtnavigraph || true)"
+check "nothing on /system changes" "" "$(echo "$out" | grep '/system/' || true)"
 check "no props, no feature files" "" "$(cat $R/settings.txt 2>/dev/null; ls $R/system/etc/permissions)"
 
 eng restore

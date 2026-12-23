@@ -1,10 +1,3 @@
 {
-  "changes": [
-    {
-      "type": "add",
-      "path": "/system/lib/libtbtnavigraph.so",
-      "src": "files/libtbtnavigraph.so",
-      "mode": "644"
-    }
-  ]
+  "changes": []
 }

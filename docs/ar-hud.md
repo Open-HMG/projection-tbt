@@ -54,6 +54,10 @@ The same setting puts CarPlay's turns in the car's own format too (`CpTurns.stan
 
 On-ramps and ferries keep their icon, with the bar. CarPlay has no reroute status in its maneuvers, so there is no "Recalculating..." for it.
 
+On a car without an AR HUD, CarPlay's near views follow Android Auto's instead
+([cluster-turns.md](cluster-turns.md#without-an-ar-hud)); with one, or when it can't be told,
+this table as it is.
+
 Farther out, and with the setting off, 8, 13 / 14, 20 / 21 and 26 get the icons of the
 maneuvers they're like (exit 81 / 82, fork 174 / 173, turn, U-turn). The turn-by-turn
 build's table (ported from DiPO) gave them none, nor 22 / 23 with an exit angle, so nothing
@@ -88,14 +92,10 @@ Two more of its findings, in both formats:
   route update. While the car stands the phone sends none, so a route started parked
   stayed blank until the car moved.
 
-**Side streets** (setting `tbt_side_streets`, off by default, needs `tbt_standard`): near a
-turn, the `TURN` frame carries the iPhone's junction as side streets, so the cluster draws
-the intersection around the arrow ([cluster-turns.md](cluster-turns.md#near-a-maneuver)).
-**Not yet checked on a car.** The AR HUD was only ever seen with side streets 0 (and 65535,
-which draws a road every way); whether it still animates with a real junction is the thing
-to check first. With the setting off, nothing changes.
+**Side streets:** CarPlay's standard turns send 0, the plain arrow. Android Auto's draw the
+intersection from Maps' lanes ([intersections.md](intersections.md)).
 
-**Logs:** HMG-API's log gets one line per maneuver: `CarPlay turn: type … side … junction … exit … angles […] -> icon …, near: type … dir … sides 0x…`. `exit none` and `angles none` mean the iPhone didn't send them, and `(off)` after the side streets means the setting is off and 0 went out. So a drive with any app shows how many of its turns have a junction.
+**Logs:** HMG-API's log gets one line per maneuver: `CarPlay turn: type … side … junction … exit … angles […] -> icon …, near: type … dir …`. `exit none` and `angles none` mean the iPhone didn't send them.
 
 **Checked on a car:** a Korean EV6 (CVEV.KOR, 260902) with the AR HUD, November 2026, by hwjang1, with Naver Map and T map on wireless CarPlay.
 - Right, left, slight left and U-turns animated as the car's own navigation's do.
@@ -110,8 +110,10 @@ went to the cluster for that maneuver. Alongside it: one line per route change
 
 ### Planned: the arrow gliding with the exact distance
 
-> **Not in the mod yet.** The mod still sends Android Auto's display distance. This part
-> has only been in test builds (2.2.1-test.2) on one car so far.
+> **Not on AR HUD cars yet.** There the mod still sends Android Auto's display distance.
+> Cars without an AR HUD get a countdown in Maps' own steps
+> ([cluster-turns.md](cluster-turns.md#without-an-ar-hud)). This part has only been in test
+> builds (2.2.1-test.2) on one car so far.
 
 The arrow moves toward the turn as the distance drops. Android Auto's turn-by-turn
 reports the **display** distance once a second (50 ft or 0.1 mi steps), so the arrow
@@ -160,37 +162,50 @@ up in any capture.
   listener class, and the mod would have to hard-code the US unit and type values, which
   Canada's cars don't use.
 
-### Planned: the bar in the car navigation's own frame
+### The bar in the car navigation's own frame
 
-> **Not in the mod yet.** On today's mod the bar stays empty under Android Auto, and the
-> speed limit is the car navigation's. This part has only been in test builds
-> (2.2.1-test.2) on one car, with a hand-patched hook map. It needs four HMG-API hook
-> points that haven't been proposed to HMG-API yet (below).
+The bar goes the other way: from the phone's side to the car's navigation, which
+already has the right speed limit. On every car, with standard turns on:
 
-The bar will go the other way: from Android Auto's side to the car's navigation, which
-already has the right speed limit.
+1. **In GPM** (Android Auto) and **in DiPO** (CarPlay), `AaTurns` and `CpTurns` send the level their near view shows (the car's own types only, 0
+   otherwise) to the car navigation (`hmgapi.mods.tbt.BAR`, extra `level`, 10-100) when it
+   changes, every 2 s while it's on, and 0 when guidance stops.
+2. **In the car's navigation** (`com.mnsoft.navi`), `TrapBar` puts it into each trap frame
+   the navigation sends (`updateTBTTrapInfo`, 17 ints, or `updateTBTTrapInfoNew` with a
+   `NaviTbtTrapInfo`). Everything else in the frame stays the car's: the speed limit, its
+   unit and type, cameras and warnings.
+3. **When the level changes**, the navigation's last trap frame goes out again with it,
+   since the navigation itself only sends on its own changes; before it has sent one, stock
+   GPM's empty frame (no limit) does.
+4. **It fails safe.** With no level for 5 s, or no phone guiding, the frames go through as
+   the car's navigation sends them, and its last one goes out again as it was.
 
-1. **In GPM**, with standard turns on, `AaTurns` will work out the bar the way the car
-   does, `(100 - progress) / 10`, at least 1, over about 457 m, sent ×10 (90 down to 10),
-   and broadcast it (`hmgapi.mods.tbt.TBT_BAR`, extra `bar`) when it changes, every
-   2 s while it's on, and 0 when guidance stops.
-2. **In the car's navigation** (`com.mnsoft.navi`), a hook of this mod on
-   `updateTBTTrapInfo` (both forms: 17 ints, or `NaviTbtTrapInfo`) will put the bar into
-   each trap frame the navigation sends. Everything else in the frame stays the car's:
-   the speed limit, its unit and type, cameras and warnings.
-3. **When the bar changes**, the hook will send the car navigation's last trap frame
-   again with the new bar, since the navigation itself only sends on its own changes.
-4. **It fails safe.** If the bar is more than 5 s old, or no phone is guiding, the frame
-   goes through as the car's navigation sent it.
+HMG-API has no hook points for the two trap calls yet, so they are hooked **by name** on
+the class of `framework.navigation_cluster.update_tbt_info` (README, "Hook points this mod
+is waiting for"). The same approach has run on a Creta Electric (India) since November
+2026: the bar fills near turns and the speed-limit sign stays the car's. Not checked on an
+AR HUD car.
 
-**What it needs from HMG-API first:** four framework hook points,
-`framework.navigation_cluster.update_tbt_trap_info`,
-`framework.navigation_cluster.update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`
-and `framework.navi_tbt_trap_info.bar_graph_level`. HMG-API turns off all of a mod's
-hooks on a car whose map lacks a point the mod declares, so they have to be in HMG-API's
-catalogue and mapped on every car before the bar can ship in this mod: a HMG-API pull
-request (not opened yet), then `map-car.py` on the stock trees, or "Map this car from its
-files" on cars mapped from Car Reports.
+## Recommendation: the speed-timed near view on AR HUD cars too
+
+AR HUD cars keep the 457 m window, the `FORK_2` and on-ramp `TURN` types and the exact
+distance only because nobody with an AR HUD has tried the other behaviour. They would likely
+be better off with the speed-timed near view of cars without one:
+
+- **The 457 m is the US car navigation's own window** (1,500 ft), which this mod copied so the
+  AR HUD saw what it sees from the car's navigation. Nothing found here says the AR HUD needs
+  that length: in AR mode it gets only the turn type, angle, distance and bar, with no other
+  map data, and draws its arrow from whatever near view comes.
+- **A fixed distance is a different time at each speed:** 457 m is 23-120 s ahead in town
+  (too early for the arrow to mean "this junction") and 16 s at 100 km/h. 15 s ahead (20 s
+  for a roundabout) at the car's speed is the Creta Electric's own 300 m / 400 m at 72 km/h,
+  and on that car 67 near views on the road started 15 s (turns) and 19 s (roundabouts)
+  ahead at the median, none under 8 s.
+- **What to check on an AR HUD car first:** that the AR arrow starts and animates when the
+  near view starts at 150-600 m instead of 457 m, that the take-the-branch views (19 / 20)
+  and `EXIT_*` at 0 animate as `FORK_2` and `EXIT_*` at 90 / 270 do, and that the countdown in
+  Maps' steps doesn't make the arrow jump. Turning it on is then `ArHud.present` answering
+  false for those cars, with no other change.
 
 ## Checking on a car
 

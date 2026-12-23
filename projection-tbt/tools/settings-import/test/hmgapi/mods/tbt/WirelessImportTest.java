@@ -48,18 +48,18 @@ public final class WirelessImportTest {
         write(theirs, "{\"bridge\":true,\"tbt_side_streets\":true,\"tbt\":false,\"tbt_standard\":true,\"menu\":false}");
         String said = WirelessImport.run(d, mod.id);
         check("taken over and logged", said != null && said.contains("taken over from the Wireless mod, saved"));
-        eq("saved as this mod's settings, the three keys only", "{\"tbt\": false, \"tbt_standard\": true, \"tbt_side_streets\": true}", read(mine));
+        eq("saved as this mod's settings, its two keys only (2.x's tbt_side_streets is gone)", "{\"tbt\": false, \"tbt_standard\": true}", read(mine));
         check("owner-only file, no temporary left", mine.canRead() && !new File(d, ".projection-tbt.json.tmp").exists());
         check("the Wireless mod's file is untouched", read(theirs).contains("\"tbt\":false") && read(theirs).contains("\"menu\":false"));
         check("this start: tbt off", !WirelessImport.bool(mod, "tbt", true));
         check("this start: standard turns on", WirelessImport.bool(mod, "tbt_standard", false));
-        check("other settings: HMG-API's", !WirelessImport.bool(mod, "tbt_lane_side_streets", false));
+        check("other settings: HMG-API's", !WirelessImport.bool(mod, "tbt_side_streets", false));
 
         // the next start: this mod has its file, so it's never taken over again
         reset();
         write(theirs, "{\"tbt\":true,\"tbt_standard\":false}");
         eq("next start: nothing taken over", null, WirelessImport.run(d, mod.id));
-        eq("...the owner's values stay", "{\"tbt\": false, \"tbt_standard\": true, \"tbt_side_streets\": true}", read(mine));
+        eq("...the owner's values stay", "{\"tbt\": false, \"tbt_standard\": true}", read(mine));
         mod.settings.put("tbt_standard", false);
         check("...and HMG-API's are used", !WirelessImport.bool(mod, "tbt_standard", true));
         // an owner who saved this mod's settings before: never overwritten

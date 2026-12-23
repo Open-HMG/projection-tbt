@@ -1,6 +1,8 @@
 package hmgapi.mods.tbt.dipo;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 
 import com.tcc.iap2.Iap2NotiMsg;
@@ -10,6 +12,13 @@ import java.util.LinkedHashMap;
 
 import hmgapi.hook.Car;
 import hmgapi.hook.Cluster;
+import hmgapi.mods.tbt.CarSide;
+import hmgapi.mods.tbt.EndScreen;
+import hmgapi.mods.tbt.LaneFrame;
+import hmgapi.mods.tbt.LaneWindow;
+import hmgapi.mods.tbt.NearWindow;
+import hmgapi.mods.tbt.RoadLine;
+import hmgapi.mods.tbt.TrapLevel;
 
 /**
  * CarPlay turn-by-turn on the cluster and HUD: a port of the turn-by-turn build's DiPO
@@ -34,7 +43,11 @@ import hmgapi.hook.Cluster;
  * Brazil); on US and Canada cars the build sends every icon.
  * With setting tbt_standard (off by default, shared with Android Auto's AaTurns), the
  * turn near a maneuver goes out in the car navigation's own format instead (standard()),
- * which the AR HUD animates; see docs/ar-hud.md.
+ * which the AR HUD animates; see docs/ar-hud.md. On a car without an AR HUD (arHud false),
+ * the near view as AaTurns' (own(): NearWindow's timing, the car's near views), and at the
+ * end of guidance the arrival screen and the compass (EndScreen).
+ * The pieces shared with AaTurns (hmgapi.mods.tbt) are created and called here, never
+ * implemented or extended: this part is a second copy of the mod's jar (issue #6).
  * One thread: every call comes from the same handler.
  */
 final class CpTurns {
@@ -57,12 +70,6 @@ final class CpTurns {
      * navigation sends it (standard()); farther away, and in the HUD's turn list, the icons.
      */
     boolean standardTurns;
-    /**
-     * Setting tbt_side_streets (with tbt_standard): a TURN near a maneuver carries the side
-     * streets of the iPhone's junction (sideStreets()), so the cluster draws the intersection
-     * around the arrow as the car's own navigation does in Korea. Off: 0, no roads drawn.
-     */
-    boolean sideStreets;
     /** the last maneuver line logged, so a resent maneuver isn't logged again */
     String lastLog;
     /**
@@ -79,11 +86,43 @@ final class CpTurns {
     final LinkedHashMap<Integer, Integer> waiting = new LinkedHashMap<Integer, Integer>();
     /** the car navigation's main-display types (Navigation.DisplayType), as AaTurns sends them */
     static final int TYPE_ARRIVED = 3, TYPE_TURN = 13, TYPE_EXIT_RIGHT = 17, TYPE_EXIT_LEFT = 18, TYPE_FORK = 25,
+            TYPE_BRANCH_RIGHT = 19, TYPE_BRANCH_LEFT = 20,
             TYPE_U_TURN = 31, TYPE_ROUNDABOUT_RIGHT = 32, TYPE_ROUNDABOUT_LEFT = 33;
     /** its destination icons: ahead, on the right, on the left */
     static final int DEST_AHEAD = 112, DEST_RIGHT = 113, DEST_LEFT = 114;
     /** how far before a maneuver the car's navigation switches to its turn format and starts the bar (m) */
     static final int GUIDE_WINDOW = 457;
+
+    /** the car has an AR HUD, or it can't be told (ArHud, set by Dipo): standard() as tested with it */
+    boolean arHud = true;
+    /** the car's side (CarLink, set by Dipo; null: none, as on the host) */
+    CarSide car;
+    /** the turns' handler (Dipo's), for the end of guidance */
+    Handler handler;
+    final NearWindow window = new NearWindow();
+    final LaneWindow lanesWindow = new LaneWindow();
+    final RoadLine roadLine = new RoadLine();
+    final TrapLevel trapLevel = new TrapLevel();
+    EndScreen end;
+    /** the near view is what went out last (no AR HUD) */
+    boolean nearNow;
+    /** the last turn frame: its maneuver (component/index/type; null none), distance and unit, and the phone's meters to it */
+    String sentKey;
+    float sentDist = -1f;
+    int sentUnit, sentMeters = -1;
+    /** the lane frame the phone's lanes make (null: none), what's on the cluster, the distance beside them */
+    byte[] laneWant;
+    String laneKey;
+    boolean lanesOn;
+    int[] remainSent;
+    /** the shown maneuver's driving side (0 right-hand traffic, 1 left), for the lanes' U-turns */
+    int laneSide;
+    /** a route is on (a turn went out since the last end); it ended in state 2 (arrived); toward the destination, its meters and when */
+    boolean live, arrivedState, toDest;
+    int destMeters = -1;
+    long destAt;
+    /** the distance-less step logged last, so it's logged once */
+    String quietKey;
 
     CpTurns(Context context, Cluster cluster, Runnable restart) {
         this.context = context;
@@ -203,10 +242,39 @@ final class CpTurns {
         turn(id, updates.get(id));
     }
 
-    /** LaneGuidance (the build's applyLanes): up to 8 lanes as the cluster's 0xF1 frame */
+    /**
+     * LaneGuidance: up to 8 lanes as the cluster's 0xF1 frame, with every arrow of each lane
+     * (LaneFrame, as Android Auto's: two status bits per arrow, the car navigation's combined
+     * arrows; one recommended lane blue, several white, the rest grey). The build's frame gave
+     * each lane one status, so only its first arrow showed. It shows as the window allows
+     * (showLanes). Without standard turns, the build's frame at once, as before (libraryLanes).
+     */
     void lanes(Iap2NotiMsg msg) {
         Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
         if (g == null) return;
+        if (!standardTurns) {
+            libraryLanes(g);
+            return;
+        }
+        Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
+        for (int k = 0; k < g.getItemCnt(); k++) {
+            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
+            if (it != null && it.getItemParamType() == 13 && it.getItemId() == 2) lanes = it.getItemGroupArray();
+        }
+        int n = lanes == null ? 0 : Math.min(lanes.length, 8);
+        int[][] shapes = new int[n][];
+        boolean[][] lit = new boolean[n][];
+        for (int k = 0; k < n; k++) lane(lanes[k], laneSide, shapes, lit, k);
+        laneWant = LaneFrame.frame(shapes, lit);
+        remain(showLanes());
+    }
+
+    /**
+     * Without standard turns: the build's lane frame (its applyLanes), one status per lane (1,
+     * or 2 highlighted) and up to 3 whole arrows, sent at once. LaneFrame has only been checked
+     * on a Creta Electric's cluster; this frame has been on US and Korean cars.
+     */
+    void libraryLanes(Iap2NotiMsg.Iap2ObjGroup g) {
         int[] status = new int[8], a = new int[8], b = new int[8], c = new int[8];
         int n = 0;
         Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
@@ -236,7 +304,7 @@ final class CpTurns {
         cluster.laneInfo(f);
     }
 
-    /** one lane: {status (1, or 2 highlighted), up to 3 arrow icons} */
+    /** the build's one lane: {status (1, or 2 highlighted), up to 3 arrow icons} */
     static int[] laneOne(Iap2NotiMsg.Iap2ObjGroup g) {
         int[] r = new int[4];
         r[0] = 1;
@@ -269,6 +337,47 @@ final class CpTurns {
         return r;
     }
 
+    /** Android Auto's lane shapes (LaneFrame) by the cluster's whole arrow (laneIcon): U-turn by the traffic side */
+    private static final int[] SHAPE = { 0, LaneFrame.S, LaneFrame.SR, LaneFrame.R, LaneFrame.SHR, -1, LaneFrame.SHL, LaneFrame.L, LaneFrame.SL };
+
+    /**
+     * One lane's directions as LaneFrame's shapes, and which of them are recommended: the
+     * highlighted angles (item 3) when it has them, else all of a lane whose status (item 1)
+     * is 2, as the build read them.
+     */
+    static void lane(Iap2NotiMsg.Iap2ObjGroup g, int side, int[][] shapes, boolean[][] lit, int k) {
+        int[] angles = null, highlight = null;
+        boolean preferred = false;
+        if (g != null) {
+            for (int j = 0; j < g.getItemCnt(); j++) {
+                Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(j);
+                if (it == null) continue;
+                int t = it.getItemParamType();
+                if (t != 5 && t != 8 && t != 1) continue;
+                int[] v = it.getItemIntArray();
+                if (v == null || v.length == 0) continue;
+                int id = it.getItemId();
+                if (id == 1) preferred = v[0] == 2;
+                else if (id == 2) angles = v;
+                else if (id == 3) highlight = v;
+            }
+        }
+        int n = angles == null ? 0 : Math.min(angles.length, 8);
+        int[] sh = new int[n];
+        boolean[] on = new boolean[n];
+        for (int j = 0; j < n; j++) {
+            int icon = laneIcon(angles[j]);
+            sh[j] = icon == 5 ? (side == 1 ? LaneFrame.UR : LaneFrame.UL) : SHAPE[icon];
+            if (highlight != null && highlight.length > 0) {
+                for (int h : highlight) on[j] |= h == angles[j];
+            } else {
+                on[j] = preferred;
+            }
+        }
+        shapes[k] = sh;
+        lit[k] = on;
+    }
+
     /** a lane angle (degrees, right positive) as the cluster's arrow: 1 straight, 2-4 right, 5 back, 6-8 left */
     static int laneIcon(int a) {
         if (a > 180) a -= 360;
@@ -288,6 +397,8 @@ final class CpTurns {
 
     /** the iAP2 session ended (DiPO e/u.disconnected) */
     void disconnected() {
+        if (end != null) end.cancel();
+        forgetRoute();
         reset();
         hudBlank();
         source = null;
@@ -295,6 +406,10 @@ final class CpTurns {
 
     /** route guidance stopped (DiPO e/u.nS: the car's navigation took turn-by-turn back, or state 0) */
     void stop() {
+        // DiPO's own stop (the car's navigation or another source takes over): no arrival screen
+        // or compass over what comes next
+        if (end != null) end.cancel();
+        forgetRoute();
         hudBlank();
     }
 
@@ -328,6 +443,7 @@ final class CpTurns {
             if (was == null) Dipo.log("CarPlay: route guidance source " + s);
             if (was == null || was.equals(s)) return;
             Dipo.log("CarPlay: route guidance source changed from " + was + " to " + s + ", clearing turn-by-turn");
+            forgetRoute();
             reset();
             hudBlank();
             if (restart != null) new Thread(restart, "hmgapi-cp-rg-restart").start();
@@ -341,7 +457,9 @@ final class CpTurns {
         logRoute(id, u);
         if (u.state == 0) {
             waiting.remove(id);
+            boolean was = live, arrived = arrivedState || EndScreen.arrivedAtEnd(toDest, destMeters, now() - destAt);
             stop();
+            if (was) routeEnded(arrived);
             return;
         }
         int[] list = u.list == null ? null : u.list.clone();
@@ -357,11 +475,11 @@ final class CpTurns {
             return;
         }
         waiting.remove(id);
-        int icon = icon(x.type, x.side, x.junction, x.exit, u.state);
+        int icon = icon(x.type, x.side, x.junction, x.exit, x.exitSent, u.state);
         logTurn(x, icon);
         // StartRoute has no direction: clear the previous app's HUD arrow.
         if (x.type == 11 && icon == 1) hudBlank();
-        cluster.crossroadName(x.afterRoad);
+        sendRoad(x.afterRoad);
         if (icon == 0) {
             clearShown(id, list[0], x.type);
             return;
@@ -385,24 +503,207 @@ final class CpTurns {
             unit = meterUnit(meters, Car.distanceUnit(context));
             dist = inUnit(meters, unit);
         }
+        // a step with no distance of its own: 0 for a start of route, or as a new maneuver's
+        // first figure. What's on the cluster stays until a real one comes (as AaTurns: Maps'
+        // depart steps showed "0 m" for minutes)
+        String key = id + "/" + list[0] + "/" + x.type;
+        int mtr = u.hasNext ? u.distNext : -1;
+        if (dist == 0f && mtr <= 0 && u.state != 2 && (x.type == 11 || x.type == 18 || !key.equals(sentKey))) {
+            if (!key.equals(quietKey)) Dipo.log("CarPlay turn: maneuver type " + x.type + " with no distance (0): what's shown stays");
+            quietKey = key;
+            return;
+        }
+        if (end != null) end.cancel();
+        live = true;
+        arrivedState = u.state == 2;
+        toDest = u.state == 2 || icon == DEST_AHEAD || icon == DEST_RIGHT || icon == DEST_LEFT || icon == TYPE_ARRIVED;
+        if (u.distLeft > 0) {
+            destMeters = u.distLeft;
+            destAt = now();
+        }
         shownId = id;
         shownIndex = list[0];
         shownType = x.type;
-        int type = icon, dir = 0, bar = 0, sides = 0;
+        int type = icon, dir = 0, bar = 0, sides = 0, barErr = 0;
+        nearNow = false;
         if (standardTurns) {
             // the phone's distance to this maneuver in meters (item 10), once it has sent one
-            int meters = u.hasNext ? u.distNext : -1;
-            int[] s = standard(x.type, x.side, x.junction, x.exit, icon, meters);
+            int meters = mtr;
+            int[] s;
+            if (arHud) {
+                s = standard(x.type, x.side, x.junction, x.exit, icon, meters);
+            } else {
+                s = own(key, x, icon, meters);
+                barErr = nearNow ? 0 : BAR_OFF;
+            }
             type = s[0];
             dir = s[1];
             bar = s[2];
-            if (sideStreets && type == TYPE_TURN) sides = sideStreets(x.type, x.junction, x.exitSent, x.exit, x.angles);
         }
-        cluster.tbtInfo(type, sides, dir, dist, 0, 0, unit, bar, 0);
+        cluster.tbtInfo(type, sides, dir, dist, 0, 0, unit, bar, barErr);
+        trapLevel.sent(car, type, bar, barErr, now());
+        sentKey = key;
+        sentDist = dist;
+        sentUnit = unit;
+        sentMeters = mtr;
+        laneSide = x.side;
         sendHud(icon, id, u);
         sendHudDist(dist, unit);
         sendTrip(u);
         sendAhead(id, u);
+        remain(showLanes());
+    }
+
+    static long now() {
+        return SystemClock.elapsedRealtime();
+    }
+
+    /** the road line, only when it changes (RoadLine) */
+    void sendRoad(String r) {
+        if (roadLine.due(r, now())) cluster.crossroadName(roadLine.line());
+    }
+
+    // ---- without an AR HUD: the near view as AaTurns'
+
+    /** the bar's off form (the car's: no bar outside its near views) */
+    static final int BAR_OFF = -1;
+
+    /**
+     * {type, direction, bar} with standard turns and no AR HUD: the car's near view for this
+     * maneuver (ownNear) while NearWindow says so (nearNow), from 15 s ahead (20 s for a
+     * roundabout) at the car's speed, on the phone's meters to it (item 10); else the icon with
+     * the bar off. Destinations, ARRIVED and NO_INFO as standard().
+     */
+    int[] own(String key, Maneuver x, int icon, int meters) {
+        if (icon < 64 || icon == DEST_AHEAD || icon == DEST_RIGHT || icon == DEST_LEFT) {
+            window.release();
+            return standard(x.type, x.side, x.junction, x.exit, icon, meters);
+        }
+        int[] f = ownNear(x.type, x.side, icon, x.exit);
+        boolean rb = f != null && (f[0] == TYPE_ROUNDABOUT_RIGHT || f[0] == TYPE_ROUNDABOUT_LEFT);
+        float v = speed();
+        if (window.away(key, meters)) {
+            Dipo.log("CarPlay near view: the distance rose " + NearWindow.AWAY_M + " m above its lowest (" + meters + " m now): decided afresh");
+        }
+        nearNow = f != null && window.near(key, rb, meters, v);
+        if (!nearNow) return new int[] { icon, 0, 0 };
+        if (window.started) {
+            Dipo.log("CarPlay near view from " + meters + " m (" + (window.bySpeed ? Math.round(v) + " km/h: starts at "
+                    + window.span + " m" : "no car speed: the fixed " + window.span + " m") + ")");
+        }
+        return new int[] { f[0], f[1], window.bar(meters) };
+    }
+
+    /**
+     * The near view's {type, direction} on a car without an AR HUD (null: none, the card stays),
+     * as AaTurns.ownNear: the car's own near views on a Creta Electric (India).
+     * - Turns (slight, normal, sharp; at the end of the road): TURN at the exit angle's step,
+     *   as standard().
+     * - U-turns: U_TURN toward the middle of the road, as standard().
+     * - Keep left / right, change highway: the take-the-branch views, 20 left, 19 right, at 0
+     *   (standard(), for the AR HUD: FORK_2 25 at 270/90).
+     * - Highway off-ramps: EXIT_LEFT / EXIT_RIGHT (18/17) at 0 (standard(): at 270/90).
+     * - Roundabouts: 32, or 33 in left-hand traffic, at the exit's direction, as standard().
+     * - Straight, on-ramps (no side), ferries: none; the card has no bar.
+     */
+    static int[] ownNear(int type, int side, int icon, int exit) {
+        int r = roundaboutDir(icon);
+        if (r >= 0) return new int[] { side == 1 ? TYPE_ROUNDABOUT_LEFT : TYPE_ROUNDABOUT_RIGHT, r };
+        switch (type) {
+            case 1: case 20: return new int[] { TYPE_TURN, turnDir(exit, false) };
+            case 2: case 21: return new int[] { TYPE_TURN, turnDir(exit, true) };
+            case 49: return new int[] { TYPE_TURN, 315 };
+            case 50: return new int[] { TYPE_TURN, 45 };
+            case 47: return new int[] { TYPE_TURN, 225 };
+            case 48: return new int[] { TYPE_TURN, 135 };
+            case 4: case 26: return new int[] { TYPE_U_TURN, side == 1 ? 90 : 270 };
+            case 52: case 13: return new int[] { TYPE_BRANCH_LEFT, 0 };
+            case 53: case 14: return new int[] { TYPE_BRANCH_RIGHT, 0 };
+            case 8: return new int[] { icon == 82 ? TYPE_EXIT_LEFT : TYPE_EXIT_RIGHT, 0 };
+            case 22: return new int[] { TYPE_EXIT_LEFT, 0 };
+            case 23: return new int[] { TYPE_EXIT_RIGHT, 0 };
+            default: return null;
+        }
+    }
+
+    /** the car's speed in km/h (NaN: none) */
+    float speed() {
+        if (car == null) return Float.NaN;
+        float v = car.speedKmh();
+        return v >= 0f && v <= NearWindow.SPEED_MAX_KMH ? v : Float.NaN;
+    }
+
+    // ---- the end of guidance
+
+    /**
+     * The phone's route ended (state 0) after a turn went out: with standard turns, the
+     * arrival screen when it ended at the destination (state 2 came, or within 100 m of it on
+     * the way to it), then the compass (EndScreen). Without the car's heading, what's shown
+     * stays, as before.
+     */
+    void routeEnded(boolean arrived) {
+        if (!standardTurns || handler == null) return;
+        if (end == null) end = new EndScreen(cluster, handler, "CarPlay");
+        end.start(arrived, car);
+    }
+
+    /** nothing of the last route goes on: near view, lanes, bar */
+    void forgetRoute() {
+        live = false;
+        arrivedState = false;
+        toDest = false;
+        destMeters = -1;
+        window.release();
+        nearNow = false;
+        lanesWindow.release();
+        sentKey = null;
+        sentMeters = -1;
+        quietKey = null;
+        roadLine.forget();
+        trapLevel.sent(car, 0, 0, BAR_OFF, now());
+    }
+
+    // ---- lanes: when they show, and the distance beside them
+
+    /**
+     * Sends the lane frame the window allows when it changed; true if one went out. Timed as
+     * Android Auto's (LaneWindow) on the phone's meters to the maneuver; when the phone sends
+     * none (no item 10), at once, as before. Never without the turn's own distance beside it.
+     */
+    boolean showLanes() {
+        if (laneWant == null) return false;
+        boolean open;
+        if (sentKey == null) open = false;
+        else if (sentMeters < 0) open = true;
+        else open = lanesWindow.open(sentKey, sentUnit == Cluster.UNIT_KM ? -1 : sentMeters, speed(), nearNow);
+        boolean show = open && laneWant[1] != 0 && LaneWindow.remainOf(sentDist, sentUnit) != null;
+        byte[] f = show ? laneWant : LaneWindow.NO_LANES;
+        String k = java.util.Arrays.toString(f);
+        if (k.equals(laneKey)) return false;
+        boolean blank = laneKey == null || "".equals(laneKey);
+        laneKey = k;
+        lanesOn = f[1] != 0;
+        if (blank && !lanesOn) return false;
+        cluster.laneInfo(f);
+        return true;
+    }
+
+    /** the distance beside the lanes while they show: with a lane frame always (force), else when it changed */
+    void remain(boolean force) {
+        int[] r = lanesOn ? LaneWindow.remainOf(sentDist, sentUnit) : null;
+        if (r == null) {
+            clearRemain();
+            return;
+        }
+        if (!force && java.util.Arrays.equals(r, remainSent)) return;
+        remainSent = r;
+        if (car != null) car.remainDis(r[0], r[1], r[2], r[3]);
+    }
+
+    void clearRemain() {
+        if (remainSent == null) return;
+        remainSent = null;
+        if (car != null) car.remainDis(LaneWindow.REMAIN_CLEAR, LaneWindow.REMAIN_NO_DECIMAL, LaneWindow.REMAIN_NO_DECIMAL, 0);
     }
 
     /** the phone's formatted distance (item 11) as a number; NaN when absent or not a number */
@@ -476,7 +777,16 @@ final class CpTurns {
      * HUD list, the turns ahead and the car's own format all draw the same circulation.
      */
     static int icon(int type, int side, int junction, int exit, int state) {
-        int i = tableIcon(type, side, junction, exit, state);
+        return icon(type, side, junction, exit, false, state);
+    }
+
+    /**
+     * exitSent: the phone sent the exit angle (item 10), so an exit of 0 is "straight on" and not
+     * "no angle" (the parser resets it to 0 on every update): at a roundabout that's its
+     * straight-on exit, not a plain straight arrow.
+     */
+    static int icon(int type, int side, int junction, int exit, boolean exitSent, int state) {
+        int i = tableIcon(type, side, junction, exit, exitSent, state);
         return side == 1 ? clockwise(i) : i;
     }
 
@@ -490,7 +800,7 @@ final class CpTurns {
     }
 
     /** icon(), in the counterclockwise set (the build's table, and the fallbacks added to it) */
-    private static int tableIcon(int type, int side, int junction, int exit, int state) {
+    private static int tableIcon(int type, int side, int junction, int exit, boolean exitSent, int state) {
         switch (type) {
             // Ordinary left/right types carry the direction even when the optional
             // exit angle is absent (the parser resets it to zero on every update).
@@ -534,11 +844,12 @@ final class CpTurns {
             case 9:
                 return side == 0 && junction == 0 && exit == 0 ? 172 : 0;
             // enter / exit a roundabout: the exit's icon from its angle, with or without the
-            // junction flag (Kakao Navi sends neither); straight (65) with no angle, so the
-            // text and distance stay live (it showed nothing). ch0iiih's 0.1.58
+            // junction flag (Kakao Navi sends neither), an angle of 0 the phone sent included
+            // (straight on through it); straight (65) only with no angle, so the text and
+            // distance stay live (it showed nothing). ch0iiih's 0.1.58
             case 6:
             case 7:
-                return exit == 0 ? 65 : roundaboutIcon(exit);
+                return exit == 0 && !exitSent ? 65 : roundaboutIcon(exit);
             case 12: {   // arrive; state 2 (arrived): 3
                 int i = side == 0 && junction == 0 ? 112 : 0;
                 return state == 2 ? 3 : i;
@@ -589,7 +900,7 @@ final class CpTurns {
     void logTurn(Maneuver x, int icon) {
         String s = "CarPlay turn: type " + x.type + " side " + x.side + " junction " + x.junction + " exit ";
         if (standardTurns) {
-            // the junction's angles are logged whether side streets are on or not: which apps send them
+            // the junction's angles are logged: which apps send them
             s += (x.exitSent ? String.valueOf(x.exit) : "none")
                     + " angles " + (x.angles == null ? "none" : java.util.Arrays.toString(x.angles));
         } else {
@@ -599,10 +910,6 @@ final class CpTurns {
         if (standardTurns) {
             int[] n = standard(x.type, x.side, x.junction, x.exit, icon, GUIDE_WINDOW);
             s += ", near: type " + n[0] + " dir " + n[1];
-            if (n[0] == TYPE_TURN) {
-                s += " sides 0x" + Integer.toHexString(sideStreets(x.type, x.junction, x.exitSent, x.exit, x.angles))
-                        + (sideStreets ? "" : " (off)");
-            }
         }
         if (s.equals(lastLog)) return;
         lastLog = s;
@@ -691,51 +998,6 @@ final class CpTurns {
     }
 
     /**
-     * The side streets (updateTBTInfo's 16-bit sideStreet) for a TURN at an intersection, from
-     * the iPhone's junction: one bit per road leaving it, the exit included, as the car's own
-     * navigation sets them (libExSLNavi SetSideStreetBit; Korean cars' 4-way crossroad is 0x811:
-     * ahead, right, left). 0 (no roads drawn) unless every part is there and agrees: an
-     * intersection (junction 0), an exit angle this update carried on the maneuver's side
-     * (|exit| <= 22 going straight), and junction angles all in -180..180.
-     * type: iAP2 ManeuverType (1/20/47/49 left, 2/21/48/50 right, 3 straight); exit and angles
-     * in degrees, right positive.
-     * Sector algorithm after ch0iiih/HMG_Phone_Projection_TBT PhoneJunction (AGPL-3.0), itself
-     * adapted from BeegSchmooze/Lambda-Carplay-AA-Bridge LeafiaCpTurn (GPL-3.0).
-     */
-    static int sideStreets(int type, int junction, boolean exitSent, int exit, int[] angles) {
-        if (junction != 0 || !exitSent || angles == null || angles.length == 0 || exit < -180 || exit > 180) return 0;
-        boolean left = type == 1 || type == 20 || type == 47 || type == 49;
-        boolean right = type == 2 || type == 21 || type == 48 || type == 50;
-        if (left ? exit >= 0 : right ? exit <= 0 : type != 3 || Math.abs(exit) > 22) return 0;
-        int roads = roadBit(exit);
-        for (int a : angles) {
-            if (a < -180 || a > 180) return 0;
-            roads |= roadBit(a);
-        }
-        return roads;
-    }
-
-    /**
-     * A road's side-street bit, from its angle (degrees clockwise from straight ahead): bit 0
-     * ahead (within 12 degrees), bits 1-7 the right side and 8-14 the left in 22.5 degree
-     * sectors from 12 and 192 degrees, none for the road behind (169-192, the one we come in on).
-     */
-    static int roadBit(int angle) {
-        int cw = ((angle % 360) + 360) % 360;
-        if (cw < 12 || cw > 348) return 1;
-        int lo = 12, bit = 1;
-        for (int k = 0; k < 15; k++) {
-            int hi = lo + (k % 2 == 0 ? 22 : 23);
-            if (k != 7) {
-                if (cw >= lo && cw < hi) return 1 << bit;
-                bit++;
-            }
-            lo = hi;
-        }
-        return 0;
-    }
-
-    /**
      * A turn's direction from its exit angle, in 45 degree steps (right 45/90/135, left
      * 315/270/225); a plain right or left (90/270) when the angle is absent or points the
      * other way.
@@ -771,6 +1033,10 @@ final class CpTurns {
 
     /** an upcoming turn's icon (HUD list and turn list): 65 straight, 66-68 right, 69-71 left, 72/73 U-turn, the rest as icon() */
     static int aheadIcon(int type, int side, int junction, int exit) {
+        return aheadIcon(type, side, junction, exit, false);
+    }
+
+    static int aheadIcon(int type, int side, int junction, int exit, boolean exitSent) {
         if (type == 1) {
             if (exit == -120 && junction == 0) return 69;
             if (exit == -90 && side == 0 && junction == 0) return 70;
@@ -789,7 +1055,7 @@ final class CpTurns {
         // roundabouts, destinations); straight (65) without one. Never 64: the cluster draws
         // its loading spinner for it, in the turn list and the HUD list (AaTurns.aheadType).
         // ch0iiih's 0.1.58
-        int i = icon(type, side, junction, exit, 1);
+        int i = icon(type, side, junction, exit, exitSent, 1);
         return i >= 64 ? i : 65;
     }
 
@@ -816,7 +1082,7 @@ final class CpTurns {
             if (x != null && x.afterRoad != null) road = x.afterRoad;
             if (list.length > 1) {
                 Maneuver y = m.get(list[1]);
-                if (y != null && y.distance > 0) next = aheadIcon(y.type, y.side, y.junction, y.exit);
+                if (y != null && y.distance > 0) next = aheadIcon(y.type, y.side, y.junction, y.exit, y.exitSent);
             }
         }
         if (hudType == type && hudNext == next && hudRoad != null && hudRoad.equals(road)) return;
@@ -860,6 +1126,11 @@ final class CpTurns {
         byte[] lanes = new byte[81];
         lanes[0] = (byte) 0xF1;
         cluster.laneInfo(lanes);
+        laneWant = null;
+        laneKey = "";
+        lanesOn = false;
+        lanesWindow.release();
+        clearRemain();
         hudType = -1;
         hudNext = 0;
         hudRoad = null;
@@ -958,7 +1229,7 @@ final class CpTurns {
             Maneuver x = m.get(list[k]);
             if (x == null || x.distance <= 0 || n >= count) continue;
             Cluster.Turn t = new Cluster.Turn();
-            t.type = aheadIcon(x.type, x.side, x.junction, x.exit);
+            t.type = aheadIcon(x.type, x.side, x.junction, x.exit, x.exitSent);
             t.direction = 0;
             t.traffic = 0;
             t.no = n + 1;
@@ -1036,7 +1307,7 @@ final class CpTurns {
             Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
             if (g == null) return;
             int head = list == null || list.length == 0 ? -1 : list[0];
-            boolean next = false;
+            boolean next = false, nextText = false;
             for (int k = 0; k < g.getItemCnt(); k++) {
                 Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
                 int item = it.getItemId(), n = it.getItemObjCount();
@@ -1105,7 +1376,10 @@ final class CpTurns {
                             case 3: road = v[0]; break;
                             case 4: destination = v[0]; break;
                             case 8: distLeftStr = v[0]; break;
-                            case 11: nextStr = v[0]; break;
+                            case 11:
+                                nextStr = v[0];
+                                nextText = true;
+                                break;
                             case 19: sourceName = v[0]; break;
                         }
                         break;
@@ -1120,6 +1394,8 @@ final class CpTurns {
                 distNext = 0;
                 hasNext = false;
             }
+            // ...and so is its formatted distance (item 11): the new turn waits for its own
+            if (now != head && !nextText) nextStr = "";
         }
     }
 

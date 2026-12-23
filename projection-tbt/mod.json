@@ -9,7 +9,7 @@
     "Open-HMG contributors"
   ],
   "license": "AGPL-3.0",
-  "repo": "https://github.com/AwsomeFox/hmg-api-turn-by-turn",
+  "repo": "https://github.com/Open-HMG/projection-tbt",
   "nemesis_conflicts": [
     "projection.tbt",
     "enhanced.projection"
@@ -20,7 +20,7 @@
       "version": "<3.0.0-beta.1"
     }
   ],
-  "description": "Android Auto's and CarPlay's turn-by-turn directions on the cluster and HUD, wired or wireless. With the Wireless mod, update it to 3.0 first: next to 2.x this mod turns it off.",
+  "description": "Android Auto's and CarPlay's turn-by-turn directions on the cluster and HUD, wired or wireless. Part of the Wireless CarPlay + Android Auto mod until its 3.0: with that mod, update it to 3.0 first (next to 2.x this mod turns it off).",
   "system": [
     {
       "model": [
@@ -828,16 +828,7 @@
         "recipes/aa-tbt-7f8fbddd.recipe",
         "recipes/aa-tbt-c35367d5.recipe",
         "recipes/aa-tbt-e9002b05.recipe"
-      ],
-      "libExSLNavi.so": [
-        "recipes/navi-side-streets-caa8d4c2.recipe",
-        "recipes/navi-side-streets-088cf9ea.recipe",
-        "recipes/navi-side-streets-7bb2a1f2.recipe",
-        "recipes/navi-side-streets-8c4509bb.recipe",
-        "recipes/navi-side-streets-9be4d1bd.recipe",
-        "recipes/navi-side-streets-9dd24388.recipe",
-        "recipes/navi-side-streets-ba578da5.recipe",
-        "recipes/navi-side-streets-d3613135.recipe"
+
       ]
     }
   }

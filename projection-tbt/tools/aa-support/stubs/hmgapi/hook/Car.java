@@ -10,4 +10,5 @@ public final class Car {
     public static int region() { return REGION_CANADA; }
     public static boolean androidAutoGuiding(Context c) { return aaGuiding; }
     public static boolean carPlayGuiding(Context c) { return cpGuiding; }
+    public static boolean phoneGuiding(Context c) { return aaGuiding || cpGuiding; }
 }
