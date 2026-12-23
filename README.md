@@ -16,9 +16,10 @@ mod, moved here with its history so that:
 > **Here for now; moving to [Open-HMG](https://github.com/Open-HMG)** once its maintainers have
 > looked at it (links to this repository keep working after the move).
 >
-> **Status: set up, not released.** Built and tested off-car only (HMG-API 1.1.0-rc.10
-> SDK). Nothing in this repository has been on a car as its own mod yet. Until it is
-> released, turn-by-turn ships inside the Wireless mod 2.x.
+> **Status: set up, not released.** Needs HMG-API 2.0.0 or newer, as the Wireless mod 3.0
+> it ships with does. Built and tested off-car only (HMG-API 2.0 SDK). Nothing in this
+> repository has been on a car as its own mod yet. Until it is released, turn-by-turn ships
+> inside the Wireless mod 2.x (HMG-API 1.1).
 
 ## What it does
 
@@ -100,8 +101,9 @@ Neither mod requires the other.
   the iPhone for route guidance after its Bluetooth-to-Wi-Fi handover, and this mod ignores
   that handover's disconnects. The whole agreement is in the Wireless repository's
   [docs/tbt-contract.md](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/main/docs/tbt-contract.md).
-- **NEMESIS packages:** it refuses to install next to `projection.tbt` and
-  `enhanced.projection`, which send the phone's turns themselves.
+- **NEMESIS:** HMG-API 2.0 is never installed alongside NEMESIS, so this mod has no NEMESIS
+  package (NEMESIS's `projection.tbt` and `enhanced.projection` sent the phone's turns
+  themselves).
 
 ## Building and testing
 

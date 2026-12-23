@@ -2,7 +2,7 @@
   "id": "projection-tbt",
   "name": "Phone Turn-by-Turn (CarPlay + Android Auto)",
   "version": "1.0.0-beta.1",
-  "hmgapi": ">=1.1.0",
+  "hmgapi": ">=2.0.0",
   "authors": [
     "VysseCodes",
     "AwsomeFox",
@@ -10,10 +10,6 @@
   ],
   "license": "AGPL-3.0",
   "repo": "https://github.com/Open-HMG/projection-tbt",
-  "nemesis_conflicts": [
-    "projection.tbt",
-    "enhanced.projection"
-  ],
   "conflicts": [
     {
       "id": "wireless-carplay-aa",
@@ -558,11 +554,20 @@
       "firmware": "260430"
     },
     {
+      "product": [
+        "AI3.IND.0000.V010.",
+        "AI3.IND.0000.V102.",
+        "BI3PE.IND.0000.V010.",
+        "BI3PE.IND.0000.V102.",
+        "BN7.IND.0000.V010.",
+        "BN7.IND.0000.V102.",
+        "NX4.IND.0000.V010.",
+        "NX4.IND.0000.V102."
+      ],
+      "firmware": "260430"
+    },
+    {
       "model": [
-        "AI3",
-        "BI3PE",
-        "BN7",
-        "NX4",
         "SU2IEV",
         "SU2ILWBFL"
       ],
