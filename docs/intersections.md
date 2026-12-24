@@ -43,6 +43,9 @@ merges and on-ramps), `AaTurns.laneDiagram` draws the intersection from them:
   hundreds of meters before its lanes, and the junction was drawn bare, then redrawn.
   A turn with no lanes by `LANE_WAIT_M` (150 m) goes out as the car's `TURN` without side
   streets, so turns that never get lanes still have the AR HUD arrow and the distance bar.
+  Only with an AR HUD: without one, the near view keeps its own timing (15 s ahead at the
+  car's speed, with the distance gliding between Maps' messages, [cluster-turns.md](cluster-turns.md)),
+  and a turn whose lanes come late is redrawn with its roads when they do.
 
 What it can't show: a road no lane may turn into (a one-way street, a banned left), and the
 intersection at turns that come without lanes. On the 2026-11-03 captures about a third of

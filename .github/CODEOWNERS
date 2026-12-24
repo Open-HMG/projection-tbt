@@ -1,6 +1,5 @@
 # Who reviews what. The main branch requires a code owner's review.
-# Code owners need write access here, and Open-HMG's teams can't own files in a repository
-# outside that organization: until this repository moves to Open-HMG, its owner reviews
-# everything. After the move: * @Open-HMG/maintainers; /.github/ @VysseCodes
-# @Open-HMG/releasers; /projection-tbt/native/ @VysseCodes.
-*                               @AwsomeFox
+# Code owners need write access here.
+*                               @Open-HMG/maintainers
+/.github/                       @Open-HMG/core @Open-HMG/releasers
+/projection-tbt/native/         @Open-HMG/core

@@ -16,9 +16,10 @@ mod, moved here with its history so that:
 > **Here for now; moving to [Open-HMG](https://github.com/Open-HMG)** once its maintainers have
 > looked at it (links to this repository keep working after the move).
 >
-> **Status: set up, not released.** Built and tested off-car only (HMG-API 1.1.0-rc.10
-> SDK). Nothing in this repository has been on a car as its own mod yet. Until it is
-> released, turn-by-turn ships inside the Wireless mod 2.x.
+> **Status: set up, not released.** Needs HMG-API 2.0.0 or newer, as the Wireless mod 3.0
+> it ships with does. Built and tested off-car only (HMG-API 2.0 SDK). Nothing in this
+> repository has been on a car as its own mod yet. Until it is released, turn-by-turn ships
+> inside the Wireless mod 2.x (HMG-API 1.1).
 
 ## What it does
 
@@ -51,25 +52,34 @@ How it works, in short:
 ## Cars
 
 The list is `system` in [`projection-tbt/mod.json`](projection-tbt/mod.json): the same
-models, regions and head unit software as the Wireless mod 2.2, without needing the
+models, regions and head unit software as the Wireless mod, without needing the
 Wi-Fi hardware. It needs a hook map for the car in HMG-API
-([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)). That is
+52 of the 54 builds HMG-API has a map for, in the USA, Canada, Korea, Brazil, the Middle
+East, India, Japan, Singapore and Indonesia; not yet the Kia EV6 in Korea (260902) and
+India (260430). The builds were added from stock files; as the status above says, none of
+them has run this mod on a car yet.
 
-Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`):
+Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`);
+every build in the list has one:
 
 | md5 starts | Cars it was built from |
 |---|---|
-| `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206 |
+| `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206, Creta Electric India 260902 |
 | `a0bea1c4` | Ioniq 5 Canada 260206 |
 | `dbfe7bd2` | Ioniq 6 Canada 260206 and US 260903 |
+| `c4fbccdf` | G70 Middle East 260326, Hyundai India 260430 (V010) |
+| `90e39902` | G70 Canada and US 260903 |
+| `7f8fbddd` | Hyundai Brazil 260415 (Creta, Kona Electric, Palisade) |
+| `c35367d5` | Hyundai US 260507 (Elantra, Sonata, Santa Fe, Kona, Palisade 2020-22, Ioniq) |
+| `e9002b05` | Kia Canada 260206 (Niro, Sportage, Seltos, Forte, Soul, Carnival, Telluride) |
 
-With HMG-API 2.0, relocatable recipes (`recipes/aa-tbt*.sites`) cover every Gen5W build of
-the library in the firmware packages we've read. They find the patch's places by what the code
-looks like, which adds eight builds that had no fixed recipe: 2020–21 US cars (Ioniq Electric,
-Kona Electric, Palisade, ...), the Middle East and India (Kona Electric, Tucson, G70, Carnival,
-K8, Telluride, Venue, ...), Brazil (Creta, Kona Electric, Palisade), G70 US and Canada 260903,
-two older Canadian Ioniq 5 builds, and Kia US and Canada 260206 (`e9002b05`). [docs/aa-tbt-sites.md](docs/aa-tbt-sites.md) has which
-builds, and how it was checked.
+For a library build without a fixed recipe, HMG-API 2.0 tries the relocatable ones
+(`recipes/aa-tbt*.sites`), which find the patch's places by what the code looks like. They fit
+four more builds from the firmware packages we've read, none of them a car on the list yet:
+Middle East (Kona Electric, Tucson, Palisade and Kia Carnival, K8, Telluride) and two older
+Canadian Ioniq 5 builds. [docs/aa-tbt-sites.md](docs/aa-tbt-sites.md) has which builds, and how
+it was checked.
 
 ## Updating from the Wireless mod 2.x
 
@@ -98,8 +108,9 @@ Neither mod requires the other.
   the iPhone for route guidance after its Bluetooth-to-Wi-Fi handover, and this mod ignores
   that handover's disconnects. The whole agreement is in the Wireless repository's
   [docs/tbt-contract.md](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/main/docs/tbt-contract.md).
-- **NEMESIS packages:** it refuses to install next to `projection.tbt` and
-  `enhanced.projection`, which send the phone's turns themselves.
+- **NEMESIS:** HMG-API 2.0 is never installed alongside NEMESIS, so this mod has no NEMESIS
+  package (NEMESIS's `projection.tbt` and `enhanced.projection` sent the phone's turns
+  themselves).
 
 ## Building and testing
 
@@ -109,7 +120,7 @@ one), a JDK and the Android SDK:
 ```sh
 $HMGAPI_SDK/bin/build-mod.sh projection-tbt out
 HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/test.sh          # the engine: plan, apply, restore
-for t in aaturns cpturns aa-support aa-text settings-import ceev-tbt recipes; do
+for t in aaturns cpturns aa-support aa-text settings-import dipo-part ceev-tbt recipes; do
     HMGAPI_SDK=$HMGAPI_SDK sh projection-tbt/tools/$t/test.sh
 done
 ```
@@ -129,7 +140,17 @@ HMG-API has them:
 
 | For | Points | Where it stands |
 |---|---|---|
-| The distance bar under Android Auto and CarPlay, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `framework.navi_tbt_trap_info.bar_graph_level` | not proposed to HMG-API yet |
+| The distance bar under Android Auto, in the car navigation's own frame so its speed-limit sign stays ([docs/ar-hud.md](docs/ar-hud.md)) | `framework.navigation_cluster.update_tbt_trap_info`, `…update_tbt_trap_info_new`, `framework.navi_tbt_trap_info`, `.new`, `.bar_graph_level` | proposed in Open-HMG/HMG-API#546 (mapped on the Creta Electric India, missing elsewhere until a stock tree or Car Report maps them); meanwhile by name (below) |
+| Whether the car has an AR HUD ([docs/cluster-turns.md](docs/cluster-turns.md#without-an-ar-hud)) | `framework.usm_manager.hud_ar_view` | proposed in Open-HMG/HMG-API#546, as above; meanwhile by name |
+
+Until then these are reached by name, on classes HMG-API's points give, and fail safe (logged,
+the feature off) where a name isn't there:
+
+- `NavigationCluster.updateTBTTrapInfo` (17 ints) and `updateTBTTrapInfoNew` (one
+  argument), hooked on the class of `framework.navigation_cluster.update_tbt_info`, in the car
+  navigation (`TrapBar`);
+- `NaviTbtTrapInfo`'s `Parcel` constructor and its `barGraphLevel` field (`TrapBar.copy`);
+- `USMManager.getHUD_ARView()`, called on `framework.usm_manager.new` (`ArHud`).
 
 ### Still to come over
 

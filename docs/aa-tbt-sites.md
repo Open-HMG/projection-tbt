@@ -38,17 +38,20 @@ refused.
 | md5 starts | Packages | Fixed recipe | Relocatable recipe | Cars |
 |---|---|---|---|---|
 | `48ee793a` | 156 | yes | `aa-tbt.sites` (same writes as the fixed one) | most US, Canadian and Korean cars, EV6 US 260903 |
-| `c35367d5` | 14 | no | **`aa-tbt.sites`** | US 2020–21: Ioniq Electric, Ioniq Hybrid and Plug-in, Kona Electric, Palisade, Santa Fe PHEV |
+| `c35367d5` | 14 | yes | `aa-tbt.sites` | US 2020–21: Ioniq Electric, Ioniq Hybrid and Plug-in, Kona Electric, Palisade, Santa Fe PHEV |
 | `139270c8` | 8 | no | **`aa-tbt.sites`** | Middle East: Kona Electric, Tucson, Elantra N, Kona N, Palisade |
-| `7f8fbddd` | 5 | no | **`aa-tbt.sites`** | Brazil: Creta, Kona Electric, Palisade |
+| `7f8fbddd` | 5 | yes | `aa-tbt.sites` | Brazil: Creta, Kona Electric, Palisade |
 | `08779e22` | 1 | no | **`aa-tbt.sites`** | Ioniq 5 Canada (an older build) |
-| `c4fbccdf` | 8 | no | **`aa-tbt-both2.sites`** | Middle East and India: G70, Tucson, Venue, Exter, i20 |
+| `c4fbccdf` | 8 | yes | `aa-tbt-both2.sites` | Middle East and India: G70, Tucson, Venue, Exter, i20 |
 | `9ee6c1d4` | 8 | no | **`aa-tbt-both2.sites`** | Middle East: Carnival, K8, Telluride |
-| `90e39902` | 2 | no | **`aa-tbt-dtor2.sites`** | G70 US and Canada 260903 |
+| `90e39902` | 2 | yes | `aa-tbt-dtor2.sites` | G70 US and Canada 260903 |
 | `4833dde6` | 1 | no | **`aa-tbt-ctor2.sites`** | Ioniq 5 Canada (an old build) |
-| `a0bea1c4` | 1 | yes | `aa-tbt-ctor2.sites` (its fixed recipe is used) | Ioniq 5 Canada 260206 |
-| `e9002b05` | – | no | **`aa-tbt-ctor3.sites`** (checked by VysseCodes) | Kia US and Canada 260206 |
-| `dbfe7bd2` | – | yes | `aa-tbt-both2.sites` (its fixed recipe is used; checked by VysseCodes) | Ioniq 6 Canada 260206, US 260903 |
+| `a0bea1c4` | 1 | yes | `aa-tbt-ctor2.sites` | Ioniq 5 Canada 260206 |
+| `e9002b05` | – | yes | `aa-tbt-ctor3.sites` (checked by VysseCodes) | Kia US and Canada 260206 |
+| `dbfe7bd2` | – | yes | `aa-tbt-both2.sites` (checked by VysseCodes) | Ioniq 6 Canada 260206, US 260903 |
+
+Where the fixed recipe says yes, that one is used; the bold ones are the builds only a relocatable
+recipe covers. None of those four is a car on the mod's list yet.
 
 `e9002b05` and `dbfe7bd2` weren't among the packages read; the Packages column counts only
 those. Three older system images that some packages carry beside the current one also resolve,

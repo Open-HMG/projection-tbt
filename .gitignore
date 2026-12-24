@@ -1,2 +1,4 @@
 out/
 .claude/
+__pycache__/
+*.pyc
