@@ -2,7 +2,7 @@
   "id": "projection-tbt",
   "name": "Phone Turn-by-Turn (CarPlay + Android Auto)",
   "version": "1.0.0-beta.1",
-  "hmgapi": ">=1.1.0",
+  "hmgapi": ">=2.0.0",
   "authors": [
     "VysseCodes",
     "AwsomeFox",
@@ -10,10 +10,6 @@
   ],
   "license": "AGPL-3.0",
   "repo": "https://github.com/Open-HMG/projection-tbt",
-  "nemesis_conflicts": [
-    "projection.tbt",
-    "enhanced.projection"
-  ],
   "conflicts": [
     {
       "id": "wireless-carplay-aa",
@@ -327,11 +323,467 @@
       "firmware": "260206"
     },
     {
+      "model": "IKFL",
+      "region": "BRA",
+      "firmware": "260415"
+    },
+    {
+      "model": "IKFL",
+      "region": "CAN",
+      "firmware": "260903"
+    },
+    {
+      "model": "IKFL",
+      "region": "USA",
+      "firmware": "260903"
+    },
+    {
+      "model": "IKFL",
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": "IKFL",
+      "region": "MES",
+      "firmware": "260326"
+    },
+    {
+      "model": "IKFL",
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": "IKPE2",
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": "IKPE2",
+      "region": "MES",
+      "firmware": "260326"
+    },
+    {
+      "model": "IKPE2",
+      "region": "USA",
+      "firmware": "260903"
+    },
+    {
+      "model": "IKPE2",
+      "region": "CAN",
+      "firmware": "260903"
+    },
+    {
+      "model": "AX1EV",
+      "region": "JPN",
+      "firmware": "260729"
+    },
+    {
+      "model": "CEEV",
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": "CEEV",
+      "region": "SGP",
+      "firmware": "260907"
+    },
+    {
       "model": [
-        "SU2IEV"
+        "CN7HEVPE",
+        "CN7NPE",
+        "CN7PE"
+      ],
+      "region": "CAN",
+      "firmware": "260903"
+    },
+    {
+      "model": [
+        "CN7HEVPE",
+        "CN7PE"
+      ],
+      "region": "USA",
+      "firmware": "260903"
+    },
+    {
+      "model": [
+        "AX1EV",
+        "AX1EVKEV",
+        "CN7HEVPE",
+        "CN7NPE",
+        "CN7PE",
+        "HR24",
+        "HR26",
+        "HREV26"
+      ],
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": [
+        "LX2PE",
+        "OSPEEV",
+        "SU2B",
+        "SU2BFL",
+        "SU2BSE"
+      ],
+      "region": "BRA",
+      "firmware": "260415"
+    },
+    {
+      "model": [
+        "AEPEEV",
+        "AEPEHEV",
+        "AEPEPHEV",
+        "CN7",
+        "CN7HEV",
+        "CN7HEV22",
+        "DN8",
+        "DN822",
+        "DN822HEV",
+        "DN823",
+        "DN823HEV",
+        "DN8HEV",
+        "IGPE",
+        "IGPE21",
+        "IGPE21HEV",
+        "IGPE22",
+        "IGPE22HEV",
+        "IGPEHEV",
+        "JSN",
+        "LX2",
+        "OSEV",
+        "OSHEV",
+        "OSPE",
+        "OSPEHEV",
+        "QX21",
+        "TMFL",
+        "TMHEV"
+      ],
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": "KS",
+      "region": "IDN",
+      "firmware": "260907"
+    },
+    {
+      "model": "LX2PE",
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": [
+        "CN7N",
+        "CN7N23",
+        "LX2PE",
+        "NX4",
+        "NX423",
+        "NX4HEV",
+        "NX4HEV23",
+        "NX4OB",
+        "NX4OB23",
+        "NX4PHEV",
+        "NX4PHEV23",
+        "OSNPE",
+        "OSNPE23",
+        "OSPEEV",
+        "OSPEEV23",
+        "QX23",
+        "QX27"
+      ],
+      "region": "CAN",
+      "firmware": "260903"
+    },
+    {
+      "model": [
+        "CN7N",
+        "CN7N23",
+        "LX2PE",
+        "NX4",
+        "NX423",
+        "NX4HEV",
+        "NX4HEV23",
+        "NX4OB",
+        "NX4OB23",
+        "NX4PHEV",
+        "NX4PHEV23",
+        "OSNPE",
+        "OSNPE23",
+        "OSPEEV",
+        "OSPEEV23",
+        "QX23",
+        "QX27"
+      ],
+      "region": "USA",
+      "firmware": "260903"
+    },
+    {
+      "model": "NEEV",
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": [
+        "AX1",
+        "AX1PE",
+        "CN7N",
+        "HREV22",
+        "HREV24",
+        "LX2PE",
+        "NX4",
+        "NX4HEV",
+        "OSNPE",
+        "QX23",
+        "QX27",
+        "US4",
+        "US424",
+        "US4HEV"
+      ],
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": [
+        "SU2I25",
+        "SU2IT25",
+        "AI3PE",
+        "BN7IPE"
       ],
       "region": "IND",
+      "firmware": "260430"
+    },
+    {
+      "product": [
+        "AI3.IND.0000.V010.",
+        "AI3.IND.0000.V102.",
+        "BI3PE.IND.0000.V010.",
+        "BI3PE.IND.0000.V102.",
+        "BN7.IND.0000.V010.",
+        "BN7.IND.0000.V102.",
+        "NX4.IND.0000.V010.",
+        "NX4.IND.0000.V102."
+      ],
+      "firmware": "260430"
+    },
+    {
+      "model": [
+        "SU2IEV",
+        "SU2ILWBFL"
+      ],
+      "region": "IND",
+      "firmware": "260430"
+    },
+    {
+      "model": "SU2IEV",
+      "region": "IND",
       "firmware": "260902"
+    },
+    {
+      "model": [
+        "QX23",
+        "QXFL",
+        "SU2IFL"
+      ],
+      "region": "IND",
+      "firmware": "260430"
+    },
+    {
+      "model": [
+        "BDPE",
+        "GL3",
+        "GL323",
+        "GL323HEV",
+        "GL3HEV",
+        "HM21",
+        "HM22",
+        "KA4",
+        "KA422",
+        "NQ5",
+        "NQ5HEV",
+        "PUEV22",
+        "PUEV24",
+        "SG2EV",
+        "SG2HEV",
+        "SP2PE",
+        "TAM24",
+        "TAMEV",
+        "TAMPE"
+      ],
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": "CVEV",
+      "region": "USA",
+      "firmware": "260903"
+    },
+    {
+      "model": "CVEV",
+      "region": "CAN",
+      "firmware": "260903"
+    },
+    {
+      "model": "KA423",
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": [
+        "CKPE",
+        "CKPE23",
+        "DE20EV",
+        "DE22EV",
+        "DE22HEV",
+        "DE22PHEV",
+        "DEPEHEV",
+        "DEPEPHEV",
+        "DL3",
+        "DL322",
+        "MQ4",
+        "MQ422",
+        "MQ422HEV",
+        "MQ4HEV",
+        "MQ4PHEV",
+        "ON",
+        "ON22",
+        "SK3",
+        "SK322",
+        "SK3EV",
+        "SK3EV22",
+        "SP2",
+        "SP222",
+        "YGPE"
+      ],
+      "region": "USA",
+      "firmware": "260903"
+    },
+    {
+      "model": [
+        "CKPE",
+        "CKPE23",
+        "DE20EV",
+        "DE22EV",
+        "DE22HEV",
+        "DE22PHEV",
+        "DEPEHEV",
+        "DEPEPHEV",
+        "DL3",
+        "DL322",
+        "MQ4",
+        "MQ422",
+        "MQ422HEV",
+        "MQ4HEV",
+        "MQ4PHEV",
+        "ON",
+        "ON22",
+        "SK3",
+        "SK322",
+        "SK3EV",
+        "SK3EV22",
+        "SP2",
+        "SP222",
+        "YGPE"
+      ],
+      "region": "CAN",
+      "firmware": "260903"
+    },
+    {
+      "model": [
+        "BDPE",
+        "KA4",
+        "NQ5",
+        "NQ5PHEV",
+        "SG2HEV",
+        "SG2PHEV",
+        "SK3PE",
+        "SP2PE"
+      ],
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": [
+        "BDPE",
+        "KA423",
+        "KA4",
+        "NQ5",
+        "NQ5HEV",
+        "NQ5PHEV",
+        "ONPE",
+        "SG2EV",
+        "SG2HEV",
+        "SG2PHEV",
+        "SK3EVPE",
+        "SK3PE",
+        "SP2PE"
+      ],
+      "region": "USA",
+      "firmware": "260903"
+    },
+    {
+      "model": [
+        "BDPE",
+        "KA423",
+        "KA4",
+        "NQ5",
+        "NQ5HEV",
+        "NQ5PHEV",
+        "ONPE",
+        "SG2EV",
+        "SG2HEV",
+        "SG2PHEV",
+        "SK3EVPE",
+        "SK3PE",
+        "SP2PE"
+      ],
+      "region": "CAN",
+      "firmware": "260903"
+    },
+    {
+      "model": "ONPE",
+      "region": "USA",
+      "firmware": "260507"
+    },
+    {
+      "model": "SG225EV",
+      "region": "CAN",
+      "firmware": "260206"
+    },
+    {
+      "model": [
+        "JAPE2",
+        "PU24",
+        "PU26",
+        "PUEV26",
+        "SG225EV",
+        "SG225HEV"
+      ],
+      "region": "KOR",
+      "firmware": "260902"
+    },
+    {
+      "model": [
+        "SG225EV",
+        "SG225HEV",
+        "SG225PHEV"
+      ],
+      "region": "CAN",
+      "firmware": "261020"
+    },
+    {
+      "model": [
+        "SG225EV",
+        "SG225HEV",
+        "SG225PHEV"
+      ],
+      "region": "USA",
+      "firmware": "261020"
+    },
+    {
+      "model": "SG2EV",
+      "region": "USA",
+      "firmware": "260507"
     }
   ],
   "logs": {
@@ -375,7 +827,13 @@
       "libautoreceiver_infobank.so": [
         "recipes/aa-tbt-48ee793a.recipe",
         "recipes/aa-tbt-a0bea1c4.recipe",
-        "recipes/aa-tbt-dbfe7bd2.recipe"
+        "recipes/aa-tbt-dbfe7bd2.recipe",
+        "recipes/aa-tbt-c4fbccdf.recipe",
+        "recipes/aa-tbt-90e39902.recipe",
+        "recipes/aa-tbt-7f8fbddd.recipe",
+        "recipes/aa-tbt-c35367d5.recipe",
+        "recipes/aa-tbt-e9002b05.recipe"
+
       ]
     }
   }
