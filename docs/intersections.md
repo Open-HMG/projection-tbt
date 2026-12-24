@@ -63,12 +63,18 @@ message (each lane's arrows, each arrow marked recommended or not), the lanes de
 (`AaTurns.highway`):
 - **The side** is the way the lanes taken lean, not Maps' side. The lanes taken are those
   with a recommended arrow; an option lane counts only the way it's taken.
-- **Exit or fork:** a lane "goes on" if it has a straight arrow that isn't the one taken.
-  More lanes going on than lanes that only leave: the road goes on and this leaves it, the
-  car's exit (`EXIT_RIGHT`/`EXIT_LEFT`). Otherwise the road splits: its fork (`FORK_2` with
-  an AR HUD, the take-the-branch views without).
-- **Staying on:** the lanes taken go straight only and the rest all lean one way (keep left
-  past an exit): a straight-on `TURN` with the leaving road beside it, from the lanes.
+- **Exit or fork:** a lane "goes on" if it has an arrow, not the one taken, that goes
+  straight or leans away from the exit (the road may bend). More lanes going on than lanes
+  that only leave: the road goes on and this leaves it, the car's exit
+  (`EXIT_RIGHT`/`EXIT_LEFT`). Otherwise the road splits: its fork (`FORK_2` with an AR HUD,
+  the take-the-branch views without). One lane leaving beside one going on stays the exit
+  Maps calls it.
+- **Staying on:** a keep left/right whose lanes taken go straight only while the rest all
+  lean one way (keep left past an exit): a straight-on `TURN` with the leaving road beside
+  it, from the lanes. Maps' exits and forks stay what they are: an exit's own lane may run
+  straight while the road bends away.
+- **Streets:** Maps says keep left/right on streets too. With a normal or sharp turn arrow
+  on any lane, a keep is drawn as an intersection from its lanes, as before.
 - Anything else (no lanes, none or all recommended, the lanes taken leaning both ways):
   Maps' maneuver, as before. The far icon is always Maps'.
 

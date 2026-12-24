@@ -1074,6 +1074,17 @@ public final class AaTurnsTest {
         hw("Maps says exit right, the lanes leave left: left", OFF, OFF_R, "8 1", sl1, s, s);
         hw("keep left past an exit: straight on, the exit right", FORK, KEEP_L, "14 2", s1, s1, new int[] { S, 1, SR, 0 }, sr);
         hw("keep right with the left lanes leaving: straight on, the road left", FORK, KEEP_R, "14 1", sl, s1, s1);
+        hw("Maps' exit, its lane straight, the road bends left: Maps'", OFF, OFF_R, "none", sl, sl, s1);
+        hw("Maps' exit, the lanes stay on: Maps'", OFF, OFF_R, "none", s1, s1, sr);
+        hw("Maps' fork, its lane straight: Maps'", FORK, FORK_R, "none", sl, s1);
+        hw("one lane goes on, one leaves: the exit Maps calls it", OFF, OFF_R, "8 2", s, sr1);
+        hw("... and the fork Maps calls it", FORK, FORK_R, "9 2", s, sr1);
+        hw("the road bends left, one lane of four leaves right: an exit", OFF, OFF_R, "8 2", sl, sl, sl, sr1);
+        hw("a lane without arrows isn't another lane: Maps'", OFF, OFF_R, "none", sr1, sr1, new int[] {});
+        hw("a lane with an arrow we don't know isn't one either: Maps'", OFF, OFF_R, "none", sr1, sr1, new int[] { 0, 0 });
+        hw("keep right into a street's right-turn lane: the intersection", AaTurns.SLIGHT_TURN, KEEP_R, "none", s, s, new int[] { R, 1 });
+        hw("keep right at a T: the intersection", AaTurns.SLIGHT_TURN, KEEP_R, "none", new int[] { L, 0 }, new int[] { R, 1 });
+        hw("keep left beside a right-turn lane: the intersection", AaTurns.SLIGHT_TURN, KEEP_L, "none", s1, s1, new int[] { R, 0 });
         hw("lanes taken lean both ways: Maps'", FORK, FORK_R, "none", sl1, s, sr1);
         hw("every lane recommended: Maps'", OFF, OFF_R, "none", sr1, sr1);
         hw("none recommended: Maps'", OFF, OFF_R, "none", s, sr);
@@ -1102,6 +1113,30 @@ public final class AaTurnsTest {
         t.nextTurnDistance(300, 10, 300, METERS);
         g = calls();
         check("the next step without a recommended lane: Maps' fork (19 at 0): " + g, g.contains("tbt 19 0 0.0"));
+
+        // a street's keep right, which the library calls a slight turn: the lanes' intersection, as before
+        String street = AaTurns.laneText(laneSet(s, s, new int[] { R, 1 }));
+        t.nextTurn(Dumps.step(KEEP_R, "Elm St", s, s, new int[] { R, 1 }), 0, 33, 0, 0);
+        t.nextTurn("Elm St", RIGHT, AaTurns.SLIGHT_TURN, -1, 0);
+        h.advance(2000);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        g = calls();
+        check("keep right with lanes " + street + ": a turn (13), not an exit: " + g, g.contains("tbt 13 ") && !g.contains("tbt 17 "));
+        // Maps' exit with a straight lane: still the exit
+        t.nextTurn(Dumps.step(OFF_R, "Exit 5", sl, sl, s1), 0, 33, 0, 0);
+        t.nextTurn("Exit 5", RIGHT, OFF, -1, 0);
+        h.advance(2000);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        g = calls();
+        check("Maps' exit right with a straight lane: the exit's near view (17): " + g, g.contains("tbt 17 0 0.0"));
+        // staying on past an exit: the log says the near view that's sent
+        t.nextTurn(Dumps.step(KEEP_L, "I-75 N", s1, s1, sr), 0, 33, 0, 0);
+        t.nextTurn("I-75 N", LEFT, FORK, -1, 0);
+        h.advance(2000);
+        t.nextTurnDistance(300, 10, 300, METERS);
+        g = calls();
+        check("staying on: a straight-on turn: " + g, g.contains("tbt 13 "));
+        check("... and the log says so: " + t.lastLog, t.lastLog.contains("lanes: event 14 side 2") && t.lastLog.endsWith("near: type 13 dir 0"));
 
         // the AR HUD: Maps' exit at a two-and-two split is FORK_2 (25) at 90
         c = new Cluster();
