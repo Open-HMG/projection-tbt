@@ -16,9 +16,10 @@ mod, moved here with its history so that:
 > **Here for now; moving to [Open-HMG](https://github.com/Open-HMG)** once its maintainers have
 > looked at it (links to this repository keep working after the move).
 >
-> **Status: set up, not released.** Built and tested off-car only (HMG-API 1.1.0-rc.10
-> SDK). Nothing in this repository has been on a car as its own mod yet. Until it is
-> released, turn-by-turn ships inside the Wireless mod 2.x.
+> **Status: set up, not released.** Needs HMG-API 2.0.0 or newer, as the Wireless mod 3.0
+> it ships with does. Built and tested off-car only (HMG-API 2.0 SDK). Nothing in this
+> repository has been on a car as its own mod yet. Until it is released, turn-by-turn ships
+> inside the Wireless mod 2.x (HMG-API 1.1).
 
 ## What it does
 
@@ -51,17 +52,27 @@ How it works, in short:
 ## Cars
 
 The list is `system` in [`projection-tbt/mod.json`](projection-tbt/mod.json): the same
-models, regions and head unit software as the Wireless mod 2.2, without needing the
+models, regions and head unit software as the Wireless mod, without needing the
 Wi-Fi hardware. It needs a hook map for the car in HMG-API
-([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)).
+([Supported cars](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)). That is
+52 of the 54 builds HMG-API has a map for, in the USA, Canada, Korea, Brazil, the Middle
+East, India, Japan, Singapore and Indonesia; not yet the Kia EV6 in Korea (260902) and
+India (260430). The builds were added from stock files; as the status above says, none of
+them has run this mod on a car yet.
 
-Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`):
+Android Auto's turns also need one of these library builds (`libautoreceiver_infobank.so`);
+every build in the list has one:
 
 | md5 starts | Cars it was built from |
 |---|---|
 | `48ee793a` | Ioniq 5 and EV6 US 260507, EV6 Canada 260206, Creta Electric India 260902 |
 | `a0bea1c4` | Ioniq 5 Canada 260206 |
 | `dbfe7bd2` | Ioniq 6 Canada 260206 and US 260903 |
+| `c4fbccdf` | G70 Middle East 260326, Hyundai India 260430 (V010) |
+| `90e39902` | G70 Canada and US 260903 |
+| `7f8fbddd` | Hyundai Brazil 260415 (Creta, Kona Electric, Palisade) |
+| `c35367d5` | Hyundai US 260507 (Elantra, Sonata, Santa Fe, Kona, Palisade 2020-22, Ioniq) |
+| `e9002b05` | Kia Canada 260206 (Niro, Sportage, Seltos, Forte, Soul, Carnival, Telluride) |
 
 ## Updating from the Wireless mod 2.x
 
@@ -90,8 +101,9 @@ Neither mod requires the other.
   the iPhone for route guidance after its Bluetooth-to-Wi-Fi handover, and this mod ignores
   that handover's disconnects. The whole agreement is in the Wireless repository's
   [docs/tbt-contract.md](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/main/docs/tbt-contract.md).
-- **NEMESIS packages:** it refuses to install next to `projection.tbt` and
-  `enhanced.projection`, which send the phone's turns themselves.
+- **NEMESIS:** HMG-API 2.0 is never installed alongside NEMESIS, so this mod has no NEMESIS
+  package (NEMESIS's `projection.tbt` and `enhanced.projection` sent the phone's turns
+  themselves).
 
 ## Building and testing
 

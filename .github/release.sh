@@ -1,7 +1,7 @@
 #!/bin/sh
-# The release files for one tag: the mod signed with the author key, its NEMESIS
-# packages and SHA256SUMS, in out/assets. Run by .github/workflows/release.yml; runs
-# the same on a computer:
+# The release files for one tag: the mod signed with the author key and SHA256SUMS, in
+# out/assets (no NEMESIS packages: HMG-API 2.0 doesn't install through NEMESIS). Run by
+# .github/workflows/release.yml; runs the same on a computer:
 #   HMGAPI_SDK=<unpacked SDK> .github/release.sh <tag> <author key>
 # The tag must be v<mod.json version>. The key must be the author key below
 # (.github/mod-key.pub): Phone Turn-by-Turn's own key, used for no other mod (one key per
@@ -33,9 +33,8 @@ Z=$(HMGAPI_MOD_BUILD="$PWD/out/build/$MOD" sh "$SDK/bin/mkmodpkg.sh" "$MOD" "$KE
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 unzip -q "$Z" -d "$W"
 $ENG verify "$W" "$UUID"
-sh "$SDK/bin/mknemesismod.sh" "$Z" out/dist
 mkdir -p out/assets
-cp "$Z" out/dist/"$MOD-$V"-nemesis.zip out/dist/"$MOD-$V"-nemesis-package.zip out/assets/
+cp "$Z" out/assets/
 (cd out/assets && sha256sum *.zip > SHA256SUMS && cat SHA256SUMS)
 # for the catalogue PR in HMG-API, once the release is published (a maintainer's); the
 # catalogue lists finals only, so for a pre-release the line a HMG-API pre-release pins it

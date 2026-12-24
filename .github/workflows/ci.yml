@@ -6,7 +6,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # release branches too, as HMG-API's ci.yml: a release is cut from what was tested there
+    branches: [main, "release/**"]
   pull_request:
 
 permissions:
@@ -22,4 +23,4 @@ jobs:
       - run: python3 .github/check-pin.py
 
   mod:
-    uses: Open-HMG/HMG-API/.github/workflows/mod.yml@7f4da1426710f971f2652605151ae0e7648f9ae0
+    uses: Open-HMG/HMG-API/.github/workflows/mod.yml@64bd9d5157bdcc4c4a1fa203cbb7da030da1a79b

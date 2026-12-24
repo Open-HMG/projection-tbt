@@ -16,7 +16,9 @@ from pathlib import Path
 import struct
 
 RECIPES = Path(__file__).resolve().parents[2] / 'recipes'
-NAMES = ['aa-tbt-48ee793a.recipe', 'aa-tbt-a0bea1c4.recipe', 'aa-tbt-dbfe7bd2.recipe']
+NAMES = ['aa-tbt-48ee793a.recipe', 'aa-tbt-a0bea1c4.recipe', 'aa-tbt-dbfe7bd2.recipe',
+         'aa-tbt-c4fbccdf.recipe', 'aa-tbt-90e39902.recipe', 'aa-tbt-7f8fbddd.recipe',
+         'aa-tbt-c35367d5.recipe', 'aa-tbt-e9002b05.recipe']
 AT, SIZE, CAP = 0x17a, 32, 96
 OLD = bytes.fromhex('6029024628bf602108460139535c03f0c003802b00d070470029f5d108467047')
 
@@ -134,7 +136,7 @@ def main():
             assert got == expected(s), (name, s, got, expected(s))
             s[:got].decode('utf-8')          # what reaches the callback is whole UTF-8
             checks += 1
-    assert helpers[0] == helpers[1] == helpers[2], 'the three recipes differ at +0x17a'
+    assert len(set(helpers)) == 1, 'the recipes differ at +0x17a'
     # the old bytes, to show the check sees the bug
     damaged = [s for s in cases() if run(OLD, s) != expected(s)]
     assert '무령로'.encode() in damaged and 'Road 🚗'.encode() in damaged and b'Main St' not in damaged
