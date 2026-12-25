@@ -743,7 +743,8 @@ final class AaTurns {
             // HUD, 0 also with destination and roundabout icons, as the car's navigation sends them
             if (type < 64 || (!arHud && (isDestIcon(type) || roundaboutIconType(type)))) sides = 0;
             if (type == TYPE_TURN) {
-                boolean lanes = laneTurn == turnId && lanesNow != null;
+                // (not the next step's, which come before its turn: !turnSeen)
+                boolean lanes = turnSeen && laneTurn == turnId && lanesNow != null;
                 int[] lane = lanes ? laneDiagram(lanesNow, (dir > 180 ? dir - 360 : dir)) : null;
                 if (lane != null) {
                     // the lanes say what the intersection is, and the arrow follows the
@@ -969,11 +970,16 @@ final class AaTurns {
     }
     /**
      * Highway maneuvers (exits, forks, keep left/right) as the step's lanes say they are,
-     * {event, side}, or null (not one, no lanes, or the lanes don't say): see highway().
+     * {event, side}, or null (not one, no lanes, or the lanes don't say): see highway(). Null
+     * too from a new step's message until its turn (!turnSeen): stepLanes are already the new
+     * step's, event still the last one's. An exit or fork the library calls a slight turn, with
+     * lanes that don't say, is Maps' own exit or fork (exact()).
      */
     int[] highwayNow() {
-        if (!standardTurns || stepLanesFor != turnId) return null;
-        return highway(event, stepType, stepLanes);
+        if (!standardTurns || !turnSeen || stepLanesFor != turnId || stepLanes == null) return null;
+        int[] hw = highway(event, stepType, stepLanes);
+        int maps = exact(event, stepType);
+        return hw != null || maps == event ? hw : new int[] { maps, turnSide };
     }
 
     /** the maneuver to draw near it: the lanes' where they say (highwayNow), else Maps' */
@@ -990,12 +996,12 @@ final class AaTurns {
 
     /**
      * The step's lanes for the log, left lane first, "|" between lanes and "/" between a lane's
-     * arrows, "*" after a recommended one (LaneFrame's shapes: S, sl, sr, L, R, SL, SR, UL, UR;
-     * a number for one it doesn't know); "none" without lanes.
+     * arrows, "*" after a recommended one: S straight, sl/sr slight, L/R normal, hl/hr sharp
+     * (hard), UL/UR U-turns, a number for one it doesn't know; "none" without lanes.
      */
     static String laneText(int[][][] lanes) {
         if (lanes == null || lanes[0].length == 0) return "none";
-        String[] names = { "?", "S", "sl", "sr", "L", "R", "SL", "SR", "UL", "UR" };
+        String[] names = { "?", "S", "sl", "sr", "L", "R", "hl", "hr", "UL", "UR" };
         StringBuilder b = new StringBuilder();
         for (int k = 0; k < lanes[0].length; k++) {
             if (k > 0) b.append('|');
@@ -1009,27 +1015,43 @@ final class AaTurns {
         return b.toString();
     }
 
-    /** Android Auto's exact maneuver types (the dump's) that are highway ones: keep left/right, off-ramps, forks */
-    static boolean highwayType(int t) {
-        return t == 3 || t == 4 || (t >= 21 && t <= 26);
+    /**
+     * Maps' exit or fork behind a slight turn, from the step's exact type (the dump's: off-ramps
+     * 21-24, forks 25 and 26). The library's table (the aa-tbt recipes) makes the slight
+     * off-ramps, 21 and 22, SLIGHT_TURN, and any step whose text starts "keep", "slight", "bear"
+     * or "stay" left/right. Any other event as it is.
+     */
+    static int exact(int ev, int stepType) {
+        if (ev != SLIGHT_TURN || stepType < 21 || stepType > 26) return ev;
+        return stepType >= 25 ? FORK : OFF_RAMP;
     }
 
-    /** Android Auto's keep left and keep right: Maps gives them on streets too */
+    /**
+     * Android Auto's keep left and keep right: Maps gives them on streets too. The library calls
+     * them SLIGHT_TURN, never FORK; the exact type tells them, whatever the event.
+     */
     static boolean keepType(int t) {
         return t == 3 || t == 4;
     }
 
+    /** a keep is drawn as an exit or a fork only with this many lanes (highway()) */
+    static final int KEEP_LANES = 4;
+
     /**
      * What a highway maneuver is, from the step's lanes rather than Maps' maneuver type:
      * {event, side} or null. Only for Maps' exits, forks and keep left/right; a keep with a
-     * normal or sharp turn arrow on any lane is a street's (null: laneDiagram draws it).
+     * normal or sharp turn arrow on any lane is a street's (null: laneDiagram draws it), and one
+     * with fewer than KEEP_LANES lanes is never an exit or a fork: "S|sr*" and "S|S|sr*" are a
+     * street's Y-split as much as a highway's, and laneDiagram's slight turn with the road going
+     * on fits both.
      * The lanes taken are those with a recommended direction (an option lane counts only the
      * way it's taken); a lane with no arrow we know doesn't count.
      * - The lanes taken don't go straight, and lean one way: that side. A lane "goes on" if it
      *   has an arrow, not the one taken, straight ahead or away from that side (the road may
-     *   bend). More lanes go on than lanes are taken only to leave: the road goes on and this
-     *   leaves it, an exit (OFF_RAMP). Otherwise the road splits: a fork (FORK), but one lane
-     *   leaving beside one going on stays the exit Maps calls it.
+     *   bend). A lane whose arrows all lean to that side leaves, recommended or not. More lanes
+     *   go on than leave: the road goes on and this leaves it, an exit (OFF_RAMP). Otherwise the
+     *   road splits: a fork (FORK), but one lane leaving beside one going on stays the exit Maps
+     *   calls it. No lane goes on: the lanes don't say (null).
      * - A keep whose lanes taken go straight only, and every other lane leans one way: staying
      *   on the road while those leave it (STRAIGHT, side: where they go). The car draws a
      *   straight-on turn with the leaving road beside it (laneDiagram). Not for Maps' exits and
@@ -1038,10 +1060,11 @@ final class AaTurns {
      *   leaning both ways): null, Maps' own maneuver.
      */
     static int[] highway(int ev, int stepType, int[][][] lanes) {
-        if (ev != OFF_RAMP && ev != FORK && !highwayType(stepType)) return null;
+        ev = exact(ev, stepType);
+        boolean keep = keepType(stepType);
+        if (ev != OFF_RAMP && ev != FORK && !keep) return null;
         if (lanes == null) return null;
         int[][] shapes = lanes[0], rec = lanes[1];
-        boolean keep = keepType(stepType);
         int taken = 0, others = 0;
         boolean tS = false, tL = false, tR = false, oS = false, oL = false, oR = false;
         for (int k = 0; k < shapes.length; k++) {
@@ -1069,14 +1092,17 @@ final class AaTurns {
         if (!tS && tL != tR) {
             int out = tR ? 1 : -1, goOn = 0, leaveOnly = 0;
             for (int k = 0; k < shapes.length; k++) {
-                boolean on = false;
+                boolean on = false, leaves = false;
                 for (int j = 0; j < shapes[k].length; j++) {
                     int lean = lean(shapes[k][j]);
-                    if (rec[k][j] == 0 && lean != NO_ANGLE && lean != out) on = true;
+                    if (lean == NO_ANGLE) continue;
+                    if (lean == out) leaves = true;
+                    else on = true;   // never a recommended arrow: those all lean out here
                 }
                 if (on) goOn++;
-                else if (taken(rec[k])) leaveOnly++;
+                else if (leaves) leaveOnly++;
             }
+            if (goOn == 0 || (keep && goOn + leaveOnly < KEEP_LANES)) return null;
             boolean exit = goOn > leaveOnly || (ev == OFF_RAMP && goOn == 1 && leaveOnly == 1);
             return new int[] { exit ? OFF_RAMP : FORK, tR ? RIGHT : LEFT };
         }
