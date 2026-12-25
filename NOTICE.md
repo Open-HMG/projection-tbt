@@ -19,6 +19,8 @@ navigation data to the head unit.
 generated (HMG-API's `mkmemrecipe.py`) from the difference between the stock library and
 that package's build, so they carry its changes as bytes applied in memory;
 `aa-tbt-dbfe7bd2.recipe` reuses the same parser on another library build (by Weab-chan).
+The other `aa-tbt-<md5>.recipe` files are `aa-tbt-dbfe7bd2.recipe` carried to more library
+builds (`projection-tbt/tools/aa-tbt-port`): the same parser, its imports at each build's functions.
 One change is this project's own: the parser's string cut was fixed
 (`projection-tbt/tools/aa-text`). No manufacturer library is distributed: a recipe holds
 only the changed bytes and checksums of the regions around them.

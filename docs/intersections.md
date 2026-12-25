@@ -37,7 +37,7 @@ merges and on-ramps), `AaTurns.laneDiagram` draws the intersection from them:
 - **The lanes must be the step's own.** Each navigation-state message (its dump, `S …`,
   comes first) starts with none, and lanes that came in it before its turn go with that
   turn, so a step without lanes never shows the last step's. Lanes that come after the
-  turn redraw it at once.
+  turn redraw it at once; lanes that come before it don't touch the turn still shown.
 - **Until a turn's lanes come, the cluster keeps the plain instruction** (the projection
   icon, bar off), not the car's `TURN` without its roads: Maps often sends a turn some
   hundreds of meters before its lanes, and the junction was drawn bare, then redrawn.
@@ -52,7 +52,49 @@ intersection at turns that come without lanes. On the 2026-11-03 captures about 
 the steps had lanes. The library marks a lane recommended, not which of its arrows (see
 ch0iiih-fixes #9), so the instruction only chooses among the recommended lane's arrows.
 Only the main display's arrow follows the lanes: the HUD's turn list keeps Maps' icon.
-Exits, forks, U-turns and roundabouts keep the car's own types, with no side streets.
+U-turns and roundabouts keep the car's own types, with no side streets.
+
+## Highway exits, forks and keep left/right
+
+Maps' maneuver type alone drew some interstate junctions wrong: a "keep right" where one
+lane of five leaves drawn as a fork, an "exit" where the road splits two and two drawn as an
+exit. For Maps' exits, forks and keep left/right that come with their lanes in the step
+message (each lane's arrows, each arrow marked recommended or not), the lanes decide
+(`AaTurns.highway`):
+- **The side** is the way the lanes taken lean, not Maps' side. The lanes taken are those
+  with a recommended arrow; an option lane counts only the way it's taken.
+- **Exit or fork:** a lane "goes on" if it has an arrow, not the one taken, that goes
+  straight or leans away from the exit (the road may bend); a lane whose arrows all lean to
+  the exit leaves, recommended or not. More lanes going on than leaving: the road goes on and
+  this leaves it, the car's exit (`EXIT_RIGHT`/`EXIT_LEFT`). Otherwise the road splits: its
+  fork (`FORK_2` with an AR HUD, the take-the-branch views without). One lane leaving beside
+  one going on stays the exit Maps calls it.
+- **Staying on:** a keep left/right whose lanes taken go straight only while the rest all
+  lean one way (keep left past an exit): a straight-on `TURN` with the leaving road beside
+  it, from the lanes. Maps' exits and forks stay what they are: an exit's own lane may run
+  straight while the road bends away.
+- **Streets:** Maps says keep left/right on streets too. With a normal or sharp turn arrow
+  on any lane, a keep is drawn as an intersection from its lanes, as before. So is a keep that
+  leaves with fewer than four lanes: straight | slight right, or two straight and one slight
+  right, can be a street's Y-split or a highway's, and the lanes don't say which. It's a
+  slight turn (`TURN` at 45) with the road going on beside it. Maps' exits and forks need no
+  such count.
+- Anything else (no lanes, none or all recommended, no lane going on, the lanes taken leaning
+  both ways): Maps' maneuver, as before; with lanes, a slight exit is an exit, not the slight
+  turn the library makes it. The far icon is always Maps'.
+- A new step's lanes come before its turn. Until the turn is in, the maneuver still shown is
+  drawn without them.
+
+Which event each arrives as is the library's (the table in the `aa-tbt` recipes' parser, the
+same in all eight): keep left/right and slight exits are `SLIGHT_TURN`, other exits `OFF_RAMP`,
+forks `FORK`, and any step whose text starts "keep", "slight", "bear" or "stay" left/right is
+`SLIGHT_TURN` too. So the rule goes by the message's exact type (keeps 3 and 4, exits 21-24,
+forks 25 and 26), not the event.
+
+The rule is from how Maps lays out lanes, not yet from highway captures: the 2026-11-03
+drives have none. HMG-API's log line for each maneuver has `lanes: event … side …` when
+this rule decided it, and the step's lanes (`sl`/`sr` slight, `L`/`R` normal, `hl`/`hr` sharp).
+
 Tested in `tools/aaturns/test.sh`.
 
 CarPlay's standard turns send side streets 0: the lanes method is Android Auto's.

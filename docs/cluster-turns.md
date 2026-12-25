@@ -73,6 +73,11 @@ nation is Korea"), which is why the US car sent 0.
 along the highlighted lane ([intersections.md](intersections.md)). CarPlay's standard turns
 send 0.
 
+**Android Auto's exits, forks and keep left/right** (with `tbt_standard`): their lanes can pick
+another row of these tables than Maps' maneuver type does, with or without an AR HUD: an exit
+drawn as a fork, a fork as an exit, a keep as either or as straight on
+([intersections.md](intersections.md#highway-exits-forks-and-keep-leftright)).
+
 CarPlay's turns follow the same format with the setting on; [ar-hud.md](ar-hud.md#carplay) has its mapping from iAP2 maneuvers.
 
 ## Without an AR HUD
