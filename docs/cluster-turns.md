@@ -16,8 +16,10 @@ describes what the car does.
 - **The HUD's turn list and the upcoming turns** (`updateTPTurnListNew`,
   `updateTPTurnList`): the projection icons, 64 and up. HMG-API's codes are the same
   as the car's: straight 65; slight right/left 66/71; right/left 67/70; sharp right/left
-  68/69; U-turn 72/73; exits and ramps 81-91; roundabouts 96-107 (192-203 for
-  left-hand traffic); destinations 112-114; on-ramps and forks 172-174; ferry 176.
+  68/69; U-turn 72/73; merges (an S-curve onto a road beside) 81/82; roundabouts 96-107
+  (192-203 for left-hand traffic); destinations 112-114; Y forks 144/145; keep right/left
+  (bear off, the road going on) 147/149; ramps leaving, on and off, 172-174; ferry 176.
+  See [Cluster cards](#cluster-cards) for where the newer ones come from.
 
 ## Near a maneuver
 
@@ -31,7 +33,7 @@ main display:
 | U-turn | `U_TURN` 31 | 270 (90 for left-hand traffic) |
 | on-ramp (Android Auto's ON_RAMP; the car's navigation has no ramp type, it's a turn point) | `TURN` 13 | 45 / 315 (0 with no side) |
 | fork | `FORK_2` 25 | 90 / 270 |
-| highway exit right / left | `EXIT_RIGHT` 17 / `EXIT_LEFT` 18 (`EXIT_RIGHT_COMBI_1` 19 / `EXIT_LEFT_COMBI_1` 21 when another maneuver follows) | 90 / 270 |
+| highway exit right / left | `EXIT_RIGHT` 17 / `EXIT_LEFT` 18 (`EXIT_RIGHT_COMBI_1` 19 / `EXIT_RIGHT_COMBI_2` 20 when another maneuver follows; 21, `EXIT_LEFT_COMBI_1`, draws only a loading ring on a US Ioniq 5) | 90 / 270 |
 | roundabout | `EXIT_ROUNDABOUT_TRS_RIGHT` 32 (33 for left-hand traffic) | the exit's direction |
 | destination ahead / right / left | icon 112 / 113 / 114, no bar | 0 |
 | arrived | `ARRIVED` 3 | 0 |
@@ -214,8 +216,32 @@ the turn itself.
 
 - A roundabout with no exit to show, an unknown maneuver and a turn with no side: straight (65).
 - A fork with no side: the plain fork icon (172). Before, it kept the previous maneuver's icon.
-- The turns ahead get the same icons as the turn itself: ramps and forks 172-174, exits
-  81/82/86, ferries 176, destinations 112-114, straight for the rest.
+- The turns ahead get the same icons as the turn itself: ramps and exits 172-174, forks
+  144/145, merges 81/82, ferries 176, destinations 112-114, straight for the rest.
+
+## Cluster cards
+
+[gen5w-garage's cluster-icons](https://gen5w-garage.github.io/cluster-icons/) filmed every
+display value 0-255 on a parked US Ioniq 5 (260903) while Google Maps guided. From it:
+
+| Maneuver | Before | Now | What the card shows |
+|---|---|---|---|
+| Fork right / left (Android Auto) | 173 / 174 (the ramp cards) | 144 / 145 | a Y fork, the branch taken |
+| Keep right / left (Android Auto's exact type 4 / 3, CarPlay 14 / 13) | 66 / 71 (slight turn); CarPlay 173 / 174 | 147 / 149 | bear off, the road going on in grey (the car navigation's own) |
+| Exit right / left (Android Auto, CarPlay 8, 22, 23) | 81 / 82 (86 with no side) | 173 / 174 (172) | a ramp leaving the road |
+| Merge right / left (Android Auto) | 65 (straight) | 81 / 82 | an S-curve onto the road beside |
+| On-ramp U-turn / sharp (Android Auto's exact 19-20 / 17-18) | 173 / 174 | 72 / 73, 68 / 69 | the U-turn, the sharp turn |
+| Train ferry (Android Auto, as the next turn) | nothing | 176 | the ferry |
+| CarPlay left / right at exactly -45 / 45 | 145 / 144 (the Y fork) | 71 / 66 | a slight turn |
+| CarPlay roundabout exits 1-19 (28-46) | one exact angle each (4th at 0 as 97, 5th at -45 as 104) | by the angle, as 6 / 7 | the exit taken |
+| CarPlay arrive, ferries, follow the road, on-ramp in left-hand traffic; arrive at the end, change ferry, start with a U-turn, change highway | nothing | 112-114, 176, 172, 72 / 73 | |
+
+Near a keep with no lanes to draw it, the `TURN` carries the road going on and the branch
+taken (5 at 45, 8193 at 315: the site's "slight turns get the road going on").
+
+Not changed, for a car check first: 0 and 1 draw a loading ring there, not a blank (the end
+of guidance and CarPlay's departure send them); roundabouts at 22.5 degrees (32 / 33 draw an
+exit every 22.5, a bare ring off that grid).
 
 ## Rerouting
 
