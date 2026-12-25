@@ -5,8 +5,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Stock libraries this mod's Android Auto turn-by-turn patch is known to go on: the Java
@@ -16,21 +16,20 @@ import java.util.Set;
  *  - a build with a fixed recipe (recipes/aa-tbt-<md5>.recipe), by its md5;
  *  - a build HMG-API has resolved one of the mod's relocatable recipes for
  *    (recipes/aa-tbt*.sites, hooks.native_sites): its engine keeps each result in
- *    /data/hmgapi/public/sites/<mod>/<recipe name, '/' made '_'>.<recipe md5, 8>.<library md5>.recipe
- *    (hmgapi.engine.SiteRecipes) and applies it at nativePatch. Only an HMG-API that applies
- *    native_sites (2.0) writes those, so on an older one only the fixed builds qualify, as before.
- *    A result for another version of the recipe (the mod was updated, and the engine hasn't
- *    resolved the new one yet) doesn't count, where the zygote noted the shipped recipes' md5s.
+ *    /data/hmgapi/public/sites/<mod>/<recipe name>.<recipe md5, 8>.<library md5>.recipe, both
+ *    names as safe() writes them (hmgapi.engine.SiteRecipes), and applies it at nativePatch.
+ *    Only that exact file counts, for a recipe the zygote noted: not a result for another
+ *    version of it (the mod was updated, and the engine hasn't resolved the new one yet).
  */
 final class AaTbtSupport {
     private AaTbtSupport() {}
 
     static final File SITES = new File("/data/hmgapi/public/sites");
-    /** the relocatable recipes' file names (HMG-API's result names start with "recipes_" and this) */
+    /** the relocatable recipes: recipes/<this>*.sites in the mod */
     static final String SITES_PREFIX = "aa-tbt";
 
-    /** md5 prefixes (8) of the shipped aa-tbt*.sites, noted in the zygote; empty: not noted (any counts) */
-    private static final Set<String> sSiteMd5s = new HashSet<String>();
+    /** the shipped recipes/aa-tbt*.sites and their md5s, noted in the zygote; one not noted never counts */
+    private static final Map<String, String> sSites = new LinkedHashMap<String, String>();
 
     static boolean supportsDigest(String digest) {
         return "48ee793af8b86052503b8c952b034731".equals(digest)
@@ -51,9 +50,9 @@ final class AaTbtSupport {
             String n = f.getName();
             if (!n.startsWith(SITES_PREFIX) || !n.endsWith(".sites")) continue;
             try {
-                sSiteMd5s.add(md5(f).substring(0, 8));
+                sSites.put("recipes/" + n, md5(f));
             } catch (Exception e) {
-                // unreadable: not noted
+                // unreadable: not noted, so no result of it counts
             }
         }
     }
@@ -61,24 +60,39 @@ final class AaTbtSupport {
     /** Has HMG-API resolved one of this mod's relocatable recipes for the library with this md5? */
     static synchronized boolean resolved(File sites, String mod, String digest) {
         if (sites == null || mod == null || digest == null || digest.isEmpty()) return false;
-        File[] fs = new File(sites, mod.replaceAll("[^A-Za-z0-9._-]", "_")).listFiles();
-        if (fs == null) return false;
-        String head = "recipes_" + SITES_PREFIX, tail = "." + digest + ".recipe";
-        for (File f : fs) {
-            String n = f.getName();
-            if (!n.startsWith(head) || !n.endsWith(tail) || f.length() == 0) continue;
-            // <name>.sites.<recipe md5, 8>.<library md5>.recipe
-            String rest = n.substring(0, n.length() - tail.length());
-            int dot = rest.lastIndexOf('.');
-            String recipeMd5 = dot < 0 ? "" : rest.substring(dot + 1);
-            if (sSiteMd5s.isEmpty() || sSiteMd5s.contains(recipeMd5)) return true;
+        File dir = new File(sites, safe(mod));
+        for (Map.Entry<String, String> s : sSites.entrySet()) {
+            File f = new File(dir, safe(s.getKey()) + "." + s.getValue().substring(0, 8) + "." + digest + ".recipe");
+            if (f.isFile() && f.length() > 0) return true;
         }
         return false;
     }
 
+    /**
+     * A name in HMG-API's sites folder, as HMG-API 2.0 writes it (hmgapi.engine.SiteRecipes.safe,
+     * which isn't public): letters, digits, '.' and '-' as they are, every other byte of the
+     * UTF-8 name ('/' and '_' too) as _xx, so recipes/aa-tbt.sites is recipes_2faa-tbt.sites.
+     * Keep the two in step: the mod's test.sh compares them with the SDK's engine.
+     */
+    static String safe(String name) {
+        byte[] bytes;
+        try {
+            bytes = name.getBytes("UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+        StringBuilder b = new StringBuilder();
+        for (byte c : bytes) {
+            char ch = (char) (c & 0xff);
+            if (ch < 0x80 && (Character.isLetterOrDigit(ch) || ch == '.' || ch == '-')) b.append(ch);
+            else b.append('_').append(String.format("%02x", c & 0xff));
+        }
+        return b.toString();
+    }
+
     /** test hook */
     static synchronized void resetForTest() {
-        sSiteMd5s.clear();
+        sSites.clear();
     }
 
     /** A library this mod's patch goes on: a fixed recipe's build, or one HMG-API resolved a relocatable recipe for. */

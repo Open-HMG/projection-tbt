@@ -78,9 +78,14 @@ each with one recipe.
 The mod's Java side turns on only where the native patch is known to go on
 (`AaTbtSupport`): a build with a fixed recipe, by its md5, or a build HMG-API has resolved one
 of these recipes for. HMG-API 2.0 keeps each result in `/data/hmgapi/public/sites/projection-tbt/`,
-named by the recipe's and the library's md5, and the mod looks for one for this library and
-for the recipes it ships (noted in the zygote). An older HMG-API writes none, so there only the
-fixed builds turn on, as before.
+named by the recipe, its md5 and the library's md5, and the mod looks for exactly the names of
+the recipes it ships (noted in the zygote) for this library.
+
+These recipes search the whole library for the string helpers, so HMG-API resolves them in the
+background after an install or an update of the mod, and again a minute after a start if that
+didn't finish. On a build only a relocatable recipe covers, Android Auto's first start after an
+install can come before the result: its directions then stay off the cluster and HUD until the
+head unit's next start. Builds with a fixed recipe don't wait.
 
 Which cars can use it also depends on HMG-API's hook maps for their firmware and on the mod's
 `system` list; a build covered here still needs those.
