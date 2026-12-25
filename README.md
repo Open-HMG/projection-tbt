@@ -74,6 +74,13 @@ every build in the list has one:
 | `c35367d5` | Hyundai US 260507 (Elantra, Sonata, Santa Fe, Kona, Palisade 2020-22, Ioniq) |
 | `e9002b05` | Kia Canada 260206 (Niro, Sportage, Seltos, Forte, Soul, Carnival, Telluride) |
 
+For a library build without a fixed recipe, HMG-API 2.0 tries the relocatable ones
+(`recipes/aa-tbt*.sites`), which find the patch's places by what the code looks like. They fit
+four more builds from the firmware packages we've read, none of them a car on the list yet:
+Middle East (Kona Electric, Tucson, Palisade and Kia Carnival, K8, Telluride) and two older
+Canadian Ioniq 5 builds. [docs/aa-tbt-sites.md](docs/aa-tbt-sites.md) has which builds, and how
+it was checked.
+
 ## Updating from the Wireless mod 2.x
 
 Until 3.0, turn-by-turn was part of

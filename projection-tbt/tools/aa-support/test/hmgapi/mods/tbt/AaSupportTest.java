@@ -32,7 +32,7 @@ public final class AaSupportTest {
         new Tbt(library).appLoaded(mod, new LoadedApp(Tbt.GPM));
         check(mod.natives.isEmpty(), "unverified AA must not request a native patch");
         check(mod.hooks.isEmpty(), "unverified AA gets no navigation/callback hooks");
-        check(mod.logs.toString().contains("no verified recipe"), "owner gets a reason AA TBT is off");
+        check(mod.logs.toString().contains("no recipe for this library build"), "owner gets a reason AA TBT is off");
     }
 
     private static void navigation(File library, int step, boolean aa, boolean cp, boolean skip) throws Throwable {
@@ -161,6 +161,61 @@ public final class AaSupportTest {
             check(!AaTbtSupport.supports(missing), "missing file rejected");
             check(!AaTbtSupport.supports(directory), "file read failure rejected");
             check(!AaTbtSupport.supports(null), "missing path rejected");
+
+            // the names HMG-API 2.0 gives (hmgapi.engine.SiteRecipes.safe): each byte but letters, digits, '.' and '-' as _xx
+            check(AaTbtSupport.safe("recipes/aa-tbt.sites").equals("recipes_2faa-tbt.sites"), "result names as HMG-API writes them: '/' is _2f");
+            check(AaTbtSupport.safe("recipes/a_b.sites").equals("recipes_2fa_5fb.sites"), "'_' is _5f, so two names never share one");
+            check(AaTbtSupport.safe("projection-tbt").equals("projection-tbt"), "a mod id with only letters and '-' unchanged");
+            check(AaTbtSupport.safe("\u00e9").equals("_c3_a9"), "a byte past ASCII: each UTF-8 byte");
+
+            // a build only a relocatable recipe covers: HMG-API 2.0's resolved result for it counts
+            String d = AaTbtSupport.digest(unknown);
+            File extra = Files.createTempDirectory("aa-sites-").toFile();
+            File sites = new File(extra, "sites"), mine = new File(sites, "projection-tbt"), recipes = new File(extra, "recipes");
+            mine.mkdirs();
+            recipes.mkdirs();
+            Files.write(new File(recipes, "aa-tbt.sites").toPath(), "id aa-tbt\n".getBytes("UTF-8"));
+            Files.write(new File(recipes, "aa-tbt-both2.sites").toPath(), "id aa-tbt-both2\n# new\n".getBytes("UTF-8"));
+            Files.write(new File(recipes, "ev-sensor.sites").toPath(), "id ev\n".getBytes("UTF-8"));
+            String one = AaTbtSupport.md5(new File(recipes, "aa-tbt.sites")).substring(0, 8);
+            String both2 = AaTbtSupport.md5(new File(recipes, "aa-tbt-both2.sites")).substring(0, 8);
+            String ev = AaTbtSupport.md5(new File(recipes, "ev-sensor.sites")).substring(0, 8);
+            File ok = new File(mine, "recipes_2faa-tbt-both2.sites." + both2 + "." + d + ".recipe");
+            Files.write(ok.toPath(), "id aa-tbt-both2\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "the shipped recipes not noted: no result counts");
+            ok.delete();
+            AaTbtSupport.noteSites(recipes);
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "no resolved result: rejected");
+            Files.write(new File(mine, "recipes_2faa-tbt-both2.sites." + both2 + "." + d + ".why").toPath(), "site ctor: no match\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "the engine's reason it doesn't fit: rejected");
+            Files.write(new File(mine, "recipes_2faa-tbt.sites." + one + ".0123456789abcdef0123456789abcdef.recipe").toPath(), "id aa-tbt\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "a result for another library: rejected");
+            Files.write(new File(mine, "recipes_2fev-sensor.sites." + ev + "." + d + ".recipe").toPath(), "id ev\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "another recipe's result: rejected");
+            Files.write(new File(mine, "recipes_2faa-tbt-both2.sites.abcdef12." + d + ".recipe").toPath(), "id aa-tbt-both2\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "a result for an older recipe (mod updated, not resolved yet): rejected");
+            Files.write(new File(mine, "recipes_2faa-tbt.sites." + both2 + "." + d + ".recipe").toPath(), "id aa-tbt\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "one recipe's name with another's md5: rejected");
+            Files.write(new File(mine, "recipes_aa-tbt-both2.sites." + both2 + "." + d + ".recipe").toPath(), "id aa-tbt-both2\n".getBytes("UTF-8"));
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "a name HMG-API 2.0 doesn't write ('/' made '_'): rejected");
+            Files.write(ok.toPath(), new byte[0]);
+            check(!AaTbtSupport.supports(unknown, sites, "projection-tbt"), "an empty result: rejected");
+            Files.write(ok.toPath(), "id aa-tbt-both2\n".getBytes("UTF-8"));
+            check(AaTbtSupport.supports(unknown, sites, "projection-tbt"), "the shipped recipe resolved by HMG-API for this library: supported");
+            check(!AaTbtSupport.supports(unknown, null, "projection-tbt") && !AaTbtSupport.supports(unknown),
+                    "no resolved results looked at: fixed builds only");
+            check(!AaTbtSupport.supports(unknown, sites, "egmp-aa-ev"), "another mod's results don't count");
+            ModContext gpm = enabled();
+            new Tbt(unknown, sites).appLoaded(gpm, new LoadedApp(Tbt.GPM));
+            check(gpm.natives.contains("libautoreceiver_infobank.so") && !gpm.hooks.isEmpty(),
+                    "resolved build: the native patch and the turn hooks go on");
+            AaTbtSupport.resetForTest();
+            for (File f : new File[] { mine, sites, recipes }) {
+                File[] in = f.listFiles();
+                if (in != null) for (File x : in) x.delete();
+                f.delete();
+            }
+            extra.delete();
             rejectsGpm(unknown);
             rejectsGpm(missing);
             rejectsGpm(directory);
