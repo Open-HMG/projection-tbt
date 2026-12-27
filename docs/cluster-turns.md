@@ -119,6 +119,9 @@ known here, and a countdown in other steps could disagree with the phone's scree
 whether to show its AR HUD menu (a Creta Electric, which has none, sends 250). Before the car has
 a value (-1, early after a start) or when the call fails, it counts as one for now and is read
 again, at most every 30 s, until the car answers. The log says which.
+A US Ioniq 5 with an AR HUD (260507) reports view 0x1f, though, so with any other view value
+the AR image's left/right adjustment (`getHUD_ARLeftRight`) decides: 0-249 is an AR HUD's
+setting (15 on that car), 250 and up or none is not.
 
 ## Steps without a distance
 
