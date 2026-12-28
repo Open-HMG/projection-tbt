@@ -120,8 +120,9 @@ whether to show its AR HUD menu (a Creta Electric, which has none, sends 250). B
 a value (-1, early after a start) or when the call fails, it counts as one for now and is read
 again, at most every 30 s, until the car answers. The log says which.
 A US Ioniq 5 with an AR HUD (260507) reports view 0x1f, though, so with any other view value
-the AR image's left/right adjustment (`getHUD_ARLeftRight`) decides: 0-249 is an AR HUD's
-setting (15 on that car), 250 and up or none is not.
+the HUD's type and display mode decide, as in the same settings app: `getHUD_Type()` 2 with
+`getHUD_ModeStatus()` 1-3 (conventional, AR, off) is an AR HUD (2 and 2 on that car); types 0
+and 1 are regular HUDs. With no type yet it counts as none for now, and is read again.
 
 ## Steps without a distance
 

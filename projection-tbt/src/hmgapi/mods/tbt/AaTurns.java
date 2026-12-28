@@ -1046,8 +1046,9 @@ final class AaTurns {
      * on fits both.
      * The lanes taken are those with a recommended direction (an option lane counts only the
      * way it's taken); a lane with no arrow we know doesn't count.
-     * - A ramp, exit or fork whose lanes taken have a normal or sharp turn arrow is a turn at an
-     *   intersection, as onto a highway from a street: streetTurn().
+     * - An on-ramp or fork whose lanes taken have a normal or sharp turn arrow is a turn at an
+     *   intersection, as onto a highway from a street: streetTurn(). An exit with one stays an
+     *   exit: the turn at its end is Maps' next step.
      * - The lanes taken don't go straight, and lean one way: that side. A lane "goes on" if it
      *   has an arrow, not the one taken, straight ahead or away from that side (the road may
      *   bend). A lane whose arrows all lean to that side leaves, recommended or not. More lanes
@@ -1065,7 +1066,7 @@ final class AaTurns {
         ev = exact(ev, stepType);
         boolean keep = keepType(stepType);
         int[] street = keep || (ev != ON_RAMP && ev != OFF_RAMP && ev != FORK) ? null : streetTurn(lanes);
-        if (street != null) return street;
+        if (street != null) return ev == OFF_RAMP ? new int[] { OFF_RAMP, street[1] } : street;
         if (ev != OFF_RAMP && ev != FORK && !keep) return null;
         if (lanes == null) return null;
         int[][] shapes = lanes[0], rec = lanes[1];
@@ -1121,7 +1122,7 @@ final class AaTurns {
     }
 
     /**
-     * Maps' ramp, exit or fork that's a turn at an intersection: the lanes taken all lean one
+     * Lanes of a turn at an intersection, for Maps' ramps and forks: the lanes taken all lean one
      * way, one of them at least with a normal or sharp turn arrow. {TURN, side}, or
      * {SHARP_TURN, side} when every arrow taken is a sharp one; null otherwise. laneDiagram then
      * draws the roads, as for any other turn.

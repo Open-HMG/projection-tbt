@@ -73,12 +73,13 @@ message (each lane's arrows, each arrow marked recommended or not), and on-ramps
   lean one way (keep left past an exit): a straight-on `TURN` with the leaving road beside
   it, from the lanes. Maps' exits and forks stay what they are: an exit's own lane may run
   straight while the road bends away.
-- **A turn at an intersection:** Maps also says ramp, exit or fork for a turn from a street onto
+- **A turn at an intersection:** Maps also says on-ramp or fork for a turn from a street onto
   a highway. When the lanes taken all go one way and at least one of them has a normal turn
   arrow, it's drawn as a turn (`TURN` at 90/270) with the lanes' roads; when they're all sharp
   arrows, as a sharp turn. On-ramps too, which nothing else here covers
   (`AaTurns.streetTurn`). Seen on a US Ioniq 5: a left onto US-19 with lanes left | left |
-  straight | straight was drawn as a branch off a road going on.
+  straight | straight was drawn as a branch off a road going on. An exit whose lanes have turn
+  arrows stays an exit, on that side: the turn at the end of the ramp is Maps' next step.
 - **Streets:** Maps says keep left/right on streets too. With a normal or sharp turn arrow
   on any lane, a keep is drawn as an intersection from its lanes, as before. So is a keep that
   leaves with fewer than four lanes: straight | slight right, or two straight and one slight
