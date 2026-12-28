@@ -59,7 +59,7 @@ On a car without an AR HUD, CarPlay's near views follow Android Auto's instead
 this table as it is.
 
 Farther out, and with the setting off, 8, 13 / 14, 20 / 21 and 26 get the icons of the
-maneuvers they're like (exit 81 / 82, fork 174 / 173, turn, U-turn). The turn-by-turn
+maneuvers they're like (exit 173 / 174, keep 149 / 147, turn, U-turn). The turn-by-turn
 build's table (ported from DiPO) gave them none, nor 22 / 23 with an exit angle, so nothing
 was sent for them. [Evergreen](https://github.com/KSubedi/gen5w-Evergreen)'s CarPlay AR
 builds (1.2.0.104 to 1.2.0.112, notes/carplay-ar.md) found this on a US EV6 (260507) with

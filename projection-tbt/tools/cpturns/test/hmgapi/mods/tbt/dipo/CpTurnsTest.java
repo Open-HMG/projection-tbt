@@ -364,29 +364,44 @@ public final class CpTurnsTest {
      * cleared when the next maneuver has none, and a turn sent once its late details arrive.
      */
     static void evergreenFixes() {
-        check("off ramp with no side (8): the exit angle's side, else the traffic side",
-                CpTurns.icon(8, 0, 0, 0, 1) == 81 && CpTurns.icon(8, 1, 0, 0, 1) == 82
-                        && CpTurns.icon(8, 0, 0, -30, 1) == 82 && CpTurns.icon(8, 1, 0, 45, 1) == 81
-                        && CpTurns.icon(8, 0, 0, 180, 1) == 81 && CpTurns.icon(8, 0, 1, 0, 1) == 0
+        check("off ramp with no side (8): the exit angle's side, else the traffic side (173 the ramp leaving right, 174 left)",
+                CpTurns.icon(8, 0, 0, 0, 1) == 173 && CpTurns.icon(8, 1, 0, 0, 1) == 174
+                        && CpTurns.icon(8, 0, 0, -30, 1) == 174 && CpTurns.icon(8, 1, 0, 45, 1) == 173
+                        && CpTurns.icon(8, 0, 0, 180, 1) == 173 && CpTurns.icon(8, 0, 1, 0, 1) == 0
                         && CpTurns.icon(8, 2, 0, 0, 1) == 0);
         check("exitSide: 5-175 right, 185-355 left (negative angles too), else the traffic side",
                 CpTurns.exitSide(0, 5) == 1 && CpTurns.exitSide(0, 175) == 1 && CpTurns.exitSide(0, -5) == -1
                         && CpTurns.exitSide(0, 4) == 1 && CpTurns.exitSide(1, 4) == -1 && CpTurns.exitSide(1, 0) == -1
                         && CpTurns.exitSide(0, 270) == -1);
         check("highway off-ramps 22/23 with an exit angle, and in left-hand traffic",
-                CpTurns.icon(22, 0, 0, -30, 1) == 82 && CpTurns.icon(23, 0, 0, 30, 1) == 81
-                        && CpTurns.icon(22, 1, 0, 0, 1) == 82 && CpTurns.icon(23, 0, 1, 0, 1) == 0);
-        check("keep left/right (13/14) and change highway (52/53) are forks, either traffic side",
-                CpTurns.icon(13, 0, 0, 0, 1) == 174 && CpTurns.icon(14, 1, 0, 0, 1) == 173
+                CpTurns.icon(22, 0, 0, -30, 1) == 174 && CpTurns.icon(23, 0, 0, 30, 1) == 173
+                        && CpTurns.icon(22, 1, 0, 0, 1) == 174 && CpTurns.icon(23, 0, 1, 0, 1) == 0);
+        check("keep left/right (13/14): bear off with the road going on (149/147); change highway (52/53) the ramp cards; either traffic side",
+                CpTurns.icon(13, 0, 0, 0, 1) == 149 && CpTurns.icon(14, 1, 0, 0, 1) == 147
                         && CpTurns.icon(52, 1, 0, 0, 1) == 174 && CpTurns.icon(53, 0, 0, 20, 1) == 173
                         && CpTurns.icon(13, 0, 1, 0, 1) == 0);
+        check("cluster-icons: a left/right at exactly -45/45 is a slight turn (71/66), not the Y fork's card (145/144)",
+                CpTurns.icon(1, 0, 0, -45, 1) == 71 && CpTurns.icon(2, 0, 0, 45, 1) == 66);
+        check("maneuvers that showed nothing: arrive in left-hand traffic and at the end of navigation/directions 112,"
+                + " arrive left/right in left-hand traffic 114/113, ferries 176, start with a U-turn 72/73, follow the road"
+                + " and change highway 172",
+                CpTurns.icon(12, 1, 0, 0, 1) == 112 && CpTurns.icon(10, 0, 0, 0, 1) == 112 && CpTurns.icon(27, 1, 0, 0, 1) == 112
+                        && CpTurns.icon(10, 0, 0, 0, 2) == 3 && CpTurns.icon(24, 1, 0, 0, 1) == 114 && CpTurns.icon(25, 1, 0, 0, 1) == 113
+                        && CpTurns.icon(15, 1, 0, 0, 1) == 176 && CpTurns.icon(16, 0, 0, 0, 1) == 176 && CpTurns.icon(17, 0, 0, 0, 1) == 176
+                        && CpTurns.icon(18, 0, 0, 0, 1) == 72 && CpTurns.icon(18, 1, 0, 0, 1) == 73
+                        && CpTurns.icon(5, 1, 0, 0, 1) == 172 && CpTurns.icon(51, 0, 0, 0, 1) == 172 && CpTurns.icon(9, 1, 0, 0, 1) == 172);
+        check("roundabout exits 1-19 (28-46) by their angle: the 4th straight on 96 (was 97), the 5th at -45 front-left 107"
+                + " (was 104), the 12th at 90 99; with no angle outside a roundabout, straight",
+                CpTurns.icon(31, 0, 1, 0, true, 1) == 96 && CpTurns.icon(32, 0, 1, -45, true, 1) == 107
+                        && CpTurns.icon(39, 0, 1, 90, true, 1) == 99 && CpTurns.icon(31, 1, 1, 0, 1) == 192
+                        && CpTurns.icon(36, 0, 0, 0, false, 1) == 65);
         check("left/right at the end of the road (20/21) and U-turn when possible (26)",
                 CpTurns.icon(20, 0, 0, 0, 1) == 70 && CpTurns.icon(21, 0, 0, 0, 1) == 67 && CpTurns.icon(21, 0, 0, 120, 1) == 68
                         && CpTurns.icon(26, 0, 0, 0, 1) == 72 && CpTurns.icon(26, 1, 0, 0, 1) == 73);
         check("standard: off ramp 8 as EXIT_RIGHT/EXIT_LEFT, keep left/right as forks, 20/21/26 as turns",
-                is(CpTurns.standard(8, 0, 0, 0, 81, 200), 17, 90, 40) && is(CpTurns.standard(8, 0, 0, -30, 82, 200), 18, 270, 40)
-                        && is(CpTurns.standard(8, 0, 0, 0, 81, 600), 81, 0, 0)
-                        && is(CpTurns.standard(13, 0, 0, 0, 174, 200), 25, 270, 40) && is(CpTurns.standard(14, 0, 0, 0, 173, 200), 25, 90, 40)
+                is(CpTurns.standard(8, 0, 0, 0, 173, 200), 17, 90, 40) && is(CpTurns.standard(8, 0, 0, -30, 174, 200), 18, 270, 40)
+                        && is(CpTurns.standard(8, 0, 0, 0, 173, 600), 173, 0, 0)
+                        && is(CpTurns.standard(13, 0, 0, 0, 149, 200), 25, 270, 40) && is(CpTurns.standard(14, 0, 0, 0, 147, 200), 25, 90, 40)
                         && is(CpTurns.standard(20, 0, 0, 0, 70, 200), 13, 270, 40) && is(CpTurns.standard(21, 0, 0, 0, 67, 200), 13, 90, 40)
                         && is(CpTurns.standard(26, 1, 0, 0, 73, 200), 31, 90, 40));
 
@@ -413,7 +428,7 @@ public final class CpTurnsTest {
         c.calls.clear();
         t.routeGuidance(msg(0, U16, i(1), 11, STR, s("1"), 12, ENUM, i(1), 13, U16, i(3)));
         expect("off ramp with no side, 1 mi out: the exit right icon",
-                "road [Exit 12]", "tbt 81 0 0.0 1.0 0 0 2 0 0", "hud f201510000" + utf16("Exit 12"), "2c 2 0 1 0 0 0 0 0 0");
+                "road [Exit 12]", "tbt 173 0 0.0 1.0 0 0 2 0 0", "hud f201ad0000" + utf16("Exit 12"), "2c 2 0 1 0 0 0 0 0 0");
 
         c = new Cluster();
         t = new CpTurns(new android.content.Context(), c, null);
@@ -478,7 +493,7 @@ public final class CpTurnsTest {
         check("upcoming slot: slight, sharp, end of the road, keep, exits, roundabouts and destinations as the turn",
                 CpTurns.aheadIcon(50, 0, 0, 45) == 66 && CpTurns.aheadIcon(49, 0, 0, -45) == 71 && CpTurns.aheadIcon(48, 0, 0, 140) == 68
                         && CpTurns.aheadIcon(47, 0, 0, -140) == 69 && CpTurns.aheadIcon(21, 0, 0, 0) == 67 && CpTurns.aheadIcon(20, 0, 0, 0) == 70
-                        && CpTurns.aheadIcon(13, 0, 0, 0) == 174 && CpTurns.aheadIcon(23, 0, 0, 0) == 81 && CpTurns.aheadIcon(12, 0, 0, 0) == 112
+                        && CpTurns.aheadIcon(13, 0, 0, 0) == 149 && CpTurns.aheadIcon(23, 0, 0, 0) == 173 && CpTurns.aheadIcon(12, 0, 0, 0) == 112
                         && CpTurns.aheadIcon(6, 0, 1, 90) == 99 && CpTurns.aheadIcon(29, 0, 1, 90) == 99);
         boolean lht = true;
         int[][] rb = { { 2, 1, 0 }, { 2, 1, 90 }, { 2, 1, 120 }, { 2, 1, 180 }, { 1, 1, -120 }, { 1, 1, -90 }, { 1, 1, -30 },

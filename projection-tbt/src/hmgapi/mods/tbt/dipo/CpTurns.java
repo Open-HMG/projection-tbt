@@ -619,7 +619,7 @@ final class CpTurns {
             case 4: case 26: return new int[] { TYPE_U_TURN, side == 1 ? 90 : 270 };
             case 52: case 13: return new int[] { TYPE_BRANCH_LEFT, 0 };
             case 53: case 14: return new int[] { TYPE_BRANCH_RIGHT, 0 };
-            case 8: return new int[] { icon == 82 ? TYPE_EXIT_LEFT : TYPE_EXIT_RIGHT, 0 };
+            case 8: return new int[] { icon == 174 ? TYPE_EXIT_LEFT : TYPE_EXIT_RIGHT, 0 };
             case 22: return new int[] { TYPE_EXIT_LEFT, 0 };
             case 23: return new int[] { TYPE_EXIT_RIGHT, 0 };
             default: return null;
@@ -809,7 +809,7 @@ final class CpTurns {
                 if (junction == 0 && exit == -120) return 69;
                 if ((side == 0 || side == 1) && junction == 0 && (exit == -90 || exit == 0)) return 70;
                 if (junction == 0 && exit == -60) return 71;
-                if (junction == 0 && exit == -45) return 145;
+                if (junction == 0 && exit == -45) return 71;   // a slight left (145 is the Y fork's card)
                 if (side == 1 && junction == 1 && exit == -120) return 104;
                 if (side == 1 && junction == 1 && exit == -90) return 105;
                 if (side == 1 && junction == 1 && exit == -30) return 107;
@@ -820,11 +820,11 @@ final class CpTurns {
                 if ((side == 0 || side == 1) && junction == 0 && (exit == 90 || exit == 0)) return 67;
                 if (junction == 0 && exit == 120) return 68;
                 if (side == 0 && junction == 1 && exit == 0) return 96;
-                if (side == 1 && junction == 1 && exit == 0) return 97;
+                if (side == 1 && junction == 1 && exit == 0) return 96;   // straight on through it
                 if (side == 1 && junction == 1 && exit == 90) return 99;
                 if (side == 1 && junction == 1 && exit == 120) return 100;
                 if (side == 1 && junction == 1 && exit == 180) return 102;
-                if (side == 0 && junction == 0 && exit == 45) return 144;
+                if (side == 0 && junction == 0 && exit == 45) return 66;   // a slight right (144 is the Y fork's card)
                 return 0;
             case 3:   // straight
                 return (side == 0 || side == 1) && junction == 0 && exit == 0 ? 65 : 0;
@@ -833,16 +833,20 @@ final class CpTurns {
                 if (side == 0 && junction == 0) return 72;
                 if (side == 1 && junction == 0) return 73;
                 return 0;
+            // Codes from gen5w-garage's cluster-icons (a US Ioniq 5 on 260903, filmed parked):
+            // 173/174 draw a ramp leaving right/left (81/82, used before, an S-curve onto a road
+            // beside), 147/149 bear right/left with the road going on
             case 8:   // off ramp, no side given: the side from exitSide()
                 if ((side != 0 && side != 1) || junction != 0) return 0;
-                return exitSide(side, exit) > 0 ? 81 : 82;
-            case 13:  // keep left / right: a fork, as 52/53
-                return (side == 0 || side == 1) && junction == 0 ? 174 : 0;
+                return exitSide(side, exit) > 0 ? 173 : 174;
+            case 13:  // keep left / right: bear off, the road going on
+                return (side == 0 || side == 1) && junction == 0 ? 149 : 0;
             case 14:
-                return (side == 0 || side == 1) && junction == 0 ? 173 : 0;
-            case 5:
+                return (side == 0 || side == 1) && junction == 0 ? 147 : 0;
+            case 5:   // follow the road, on ramp, change highway: either traffic side
             case 9:
-                return side == 0 && junction == 0 && exit == 0 ? 172 : 0;
+            case 51:
+                return (side == 0 || side == 1) && junction == 0 && exit == 0 ? 172 : 0;
             // enter / exit a roundabout: the exit's icon from its angle, with or without the
             // junction flag (Kakao Navi sends neither), an angle of 0 the phone sent included
             // (straight on through it); straight (65) only with no angle, so the text and
@@ -850,30 +854,34 @@ final class CpTurns {
             case 6:
             case 7:
                 return exit == 0 && !exitSent ? 65 : roundaboutIcon(exit);
-            case 12: {   // arrive; state 2 (arrived): 3
-                int i = side == 0 && junction == 0 ? 112 : 0;
+            case 12:     // arrive, at the end of navigation, at the end of directions; state 2 (arrived): 3
+            case 10:
+            case 27: {
+                int i = (side == 0 || side == 1) && junction == 0 ? 112 : 0;
                 return state == 2 ? 3 : i;
             }
             case 11:  // departure: NO_INFO, not a turn inferred from missing geometry
                 return (side == 0 || side == 1) && junction == 0 && exit == 0 ? 1 : 0;
-            case 15: return side == 0 && junction == 0 && exit == 0 ? 176 : 0;
+            case 18:  // start the route with a U-turn: a U-turn, as 4
+                if (side == 0 && junction == 0) return 72;
+                if (side == 1 && junction == 0) return 73;
+                return 0;
+            case 15:  // enter, exit, change a ferry
+            case 16:
+            case 17:
+                return (side == 0 || side == 1) && junction == 0 ? 176 : 0;
             case 19: return side == 0 && junction == 1 && exit == -180 ? 102 : 0;
             // highway off-ramps: with or without an exit angle, either traffic side (the build
             // took only exit 0 in right-hand traffic, so an exit with an angle showed nothing)
-            case 22: return (side == 0 || side == 1) && junction == 0 ? 82 : 0;
-            case 23: return (side == 0 || side == 1) && junction == 0 ? 81 : 0;
-            case 24: return side == 0 && junction == 0 && exit == 0 ? 114 : 0;
-            case 25: return side == 0 && junction == 0 && exit == 0 ? 113 : 0;
-            case 28: return side == 0 && junction == 1 && exit == 135 ? 100 : 0;
-            case 29: return side == 0 && junction == 1 && exit == 90 ? 99 : 0;
-            case 31:
-                if (side == 0 && junction == 1 && exit == 0) return 97;
-                if (side == 1 && junction == 1 && exit == 0) return 96;
-                return 0;
-            case 32: return side == 0 && junction == 1 && exit == -45 ? 104 : 0;
-            case 33: return side == 0 && junction == 1 && exit == -90 ? 105 : 0;
-            case 34: return side == 0 && junction == 1 && exit == -135 ? 104 : 0;
-            case 35: return side == 0 && junction == 1 && exit == -180 ? 102 : 0;
+            case 22: return (side == 0 || side == 1) && junction == 0 ? 174 : 0;
+            case 23: return (side == 0 || side == 1) && junction == 0 ? 173 : 0;
+            case 24: return (side == 0 || side == 1) && junction == 0 && exit == 0 ? 114 : 0;
+            case 25: return (side == 0 || side == 1) && junction == 0 && exit == 0 ? 113 : 0;
+            // roundabout exits 1-19: the exit's icon from its angle, as 6/7 (the build's table took
+            // one exact angle each, two of them on the wrong exit: 4th at 0 as 97, 5th at -45 as 104)
+            case 28: case 29: case 30: case 31: case 32: case 33: case 34: case 35: case 36: case 37:
+            case 38: case 39: case 40: case 41: case 42: case 43: case 44: case 45: case 46:
+                return exit == 0 && !exitSent && junction != 1 ? 65 : roundaboutIcon(exit);
             // sharp and slight turns: the type says which; an exit angle other than the
             // build's exact ones showed nothing (sharp left at -130, say)
             case 47:
@@ -987,7 +995,7 @@ final class CpTurns {
             case 14:
                 return new int[] { TYPE_FORK, 90, bar };
             case 8:            // off ramp: the side icon() gave it
-                return icon == 82 ? new int[] { TYPE_EXIT_LEFT, 270, bar } : new int[] { TYPE_EXIT_RIGHT, 90, bar };
+                return icon == 174 ? new int[] { TYPE_EXIT_LEFT, 270, bar } : new int[] { TYPE_EXIT_RIGHT, 90, bar };
             case 22:           // highway off-ramp left / right
                 return new int[] { TYPE_EXIT_LEFT, 270, bar };
             case 23:
