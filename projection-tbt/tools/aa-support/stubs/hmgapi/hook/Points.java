@@ -18,7 +18,10 @@ public final class Points {
     public static java.lang.reflect.Field field(ClassLoader cl, String point) { return null; }
     /** no framework on the host: every framework object is missing */
     public static int made;
+    /** the USMManager, for ArHud; null: none (not readable) */
+    public static Object usm;
     public static Object newInstance(ClassLoader cl, String point, Object... args) {
+        if (usm != null && "framework.usm_manager.new".equals(point)) return usm;
         if (!"framework.navigation_cluster.new".equals(point)) throw new IllegalStateException("no " + point);
         made++;
         return new FakeNavigationCluster();

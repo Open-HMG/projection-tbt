@@ -150,7 +150,7 @@ the feature off) where a name isn't there:
   argument), hooked on the class of `framework.navigation_cluster.update_tbt_info`, in the car
   navigation (`TrapBar`);
 - `NaviTbtTrapInfo`'s `Parcel` constructor and its `barGraphLevel` field (`TrapBar.copy`);
-- `USMManager.getHUD_ARView()`, called on `framework.usm_manager.new` (`ArHud`).
+- `USMManager.getHUD_ARView()`, `getHUD_Type()` and `getHUD_ModeStatus()`, called on `framework.usm_manager.new` (`ArHud`).
 
 ### Still to come over
 

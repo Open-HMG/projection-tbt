@@ -922,7 +922,7 @@ final class AaTurns {
      * - Turns (slight, normal, sharp; a name change with a side): TURN (13) at 45/90/135 to
      *   the side, as standard().
      * - U-turns: U_TURN (31), 90 right, 270 left, as standard().
-     * - Forks and on-ramps: the cluster's take-the-branch views, 19 right and 20 left, at 0.
+     * - Forks and on-ramps (not at an intersection, streetTurn()): the cluster's take-the-branch views, 19 right and 20 left, at 0.
      *   (standard(), for the AR HUD: FORK_2 25 at 90/270, on-ramps TURN 45/315.)
      * - Off-ramps: EXIT_RIGHT/EXIT_LEFT (17/18) at 0 (standard(): at 90/270). The car's own
      *   navigation drew its highway exit so.
@@ -1039,13 +1039,16 @@ final class AaTurns {
 
     /**
      * What a highway maneuver is, from the step's lanes rather than Maps' maneuver type:
-     * {event, side} or null. Only for Maps' exits, forks and keep left/right; a keep with a
+     * {event, side} or null. Only for Maps' ramps, exits, forks and keep left/right; a keep with a
      * normal or sharp turn arrow on any lane is a street's (null: laneDiagram draws it), and one
      * with fewer than KEEP_LANES lanes is never an exit or a fork: "S|sr*" and "S|S|sr*" are a
      * street's Y-split as much as a highway's, and laneDiagram's slight turn with the road going
      * on fits both.
      * The lanes taken are those with a recommended direction (an option lane counts only the
      * way it's taken); a lane with no arrow we know doesn't count.
+     * - An on-ramp or fork whose lanes taken have a normal or sharp turn arrow is a turn at an
+     *   intersection, as onto a highway from a street: streetTurn(). An exit with one stays an
+     *   exit: the turn at its end is Maps' next step.
      * - The lanes taken don't go straight, and lean one way: that side. A lane "goes on" if it
      *   has an arrow, not the one taken, straight ahead or away from that side (the road may
      *   bend). A lane whose arrows all lean to that side leaves, recommended or not. More lanes
@@ -1062,6 +1065,8 @@ final class AaTurns {
     static int[] highway(int ev, int stepType, int[][][] lanes) {
         ev = exact(ev, stepType);
         boolean keep = keepType(stepType);
+        int[] street = keep || (ev != ON_RAMP && ev != OFF_RAMP && ev != FORK) ? null : streetTurn(lanes);
+        if (street != null) return ev == OFF_RAMP ? new int[] { OFF_RAMP, street[1] } : street;
         if (ev != OFF_RAMP && ev != FORK && !keep) return null;
         if (lanes == null) return null;
         int[][] shapes = lanes[0], rec = lanes[1];
@@ -1114,6 +1119,30 @@ final class AaTurns {
     private static boolean taken(int[] rec) {
         for (int r : rec) if (r != 0) return true;
         return false;
+    }
+
+    /**
+     * Lanes of a turn at an intersection, for Maps' ramps and forks: the lanes taken all lean one
+     * way, one of them at least with a normal or sharp turn arrow. {TURN, side}, or
+     * {SHARP_TURN, side} when every arrow taken is a sharp one; null otherwise. laneDiagram then
+     * draws the roads, as for any other turn.
+     */
+    static int[] streetTurn(int[][][] lanes) {
+        if (lanes == null) return null;
+        boolean left = false, right = false, turn = false, sharp = true;
+        for (int k = 0; k < lanes[0].length; k++) {
+            for (int j = 0; j < lanes[0][k].length; j++) {
+                int shape = lanes[0][k][j], lean = lean(shape);
+                if (lanes[1][k][j] == 0 || lean == NO_ANGLE) continue;
+                if (lean == 0) return null;
+                if (lean < 0) left = true;
+                else right = true;
+                turn |= turnArrow(shape);
+                sharp &= shape == LaneFrame.SHL || shape == LaneFrame.SHR;
+            }
+        }
+        if (!turn || left == right) return null;
+        return new int[] { sharp ? SHARP_TURN : TURN, right ? RIGHT : LEFT };
     }
 
     /** a normal or sharp turn's arrow: a street's, not a highway's */

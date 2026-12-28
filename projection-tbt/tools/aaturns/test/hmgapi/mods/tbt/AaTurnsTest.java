@@ -1211,6 +1211,28 @@ public final class AaTurnsTest {
         near("Maps' fork S|S|sr|sr*: the branch, not an exit", "tbt 19 0 0.0", "tbt 25 0 90.0", FORK_R, FORK, RIGHT, s, s, sr, sr1);
         near("a slight exit S|S|sr*: the exit", "tbt 17 0 0.0", "tbt 17 0 90.0", OFF_SLIGHT_R, SLIGHT, RIGHT, s, s, sr1);
         near("a slight exit, its lane straight, the road bends left: still the exit", "tbt 17 0 0.0", "tbt 17 0 90.0", OFF_SLIGHT_R, SLIGHT, RIGHT, sl, sl, s1);
+        // a street's turn onto a highway: Maps says ramp, exit or fork, the lanes taken turn (US-19 South,
+        // lanes left | left | straight | straight, drawn as a branch off a road going on)
+        final int ON = AaTurns.ON_RAMP, ON_L = 15, OFF_L = 23, FORK_L = 25;
+        int[] l1 = { L, 1 }, l0 = { L, 0 }, r1 = { R, 1 }, hl1 = { LaneFrame.SHL, 1 }, hr1 = { LaneFrame.SHR, 1 };
+        near("an on-ramp L*|L*|S|S: a left turn, the road ahead beside it", "tbt 13 2049 270.0", "tbt 13 2049 270.0", ON_L, ON, LEFT, l1, l1, s, s);
+        near("Maps' exit L*|L*|S|S: the exit", "tbt 18 0 0.0", "tbt 18 0 270.0", OFF_L, OFF, LEFT, l1, l1, s, s);
+        near("Maps' fork L*|L*|S|S: the same turn", "tbt 13 2049 270.0", "tbt 13 2049 270.0", FORK_L, FORK, LEFT, l1, l1, s, s);
+        near("an on-ramp S|S|R*: a right turn", "tbt 13 17 90.0", "tbt 13 17 90.0", 16, ON, RIGHT, s, s, r1);
+        near("an on-ramp with every lane turning: the turn, no other road", "tbt 13 0 270.0", "tbt 13 0 270.0", ON_L, ON, LEFT, l1, l1);
+        near("an on-ramp S|S|sr*: the branch without an AR HUD, as before", "tbt 19 0 0.0", "tbt 13 5 45.0", 16, ON, RIGHT, s, s, sr1);
+        hw("an on-ramp, its lanes turn left: a turn", ON, ON_L, "4 1", l1, l1, s, s);
+        hw("... an option lane counts the way it's taken", ON, 16, "4 2", s, new int[] { S, 0, R, 1 });
+        hw("... a slight and a normal arrow taken: a turn", ON, 16, "4 2", s, sr1, r1);
+        hw("... only sharp arrows: a sharp turn", ON, 17, "5 1", hl1, s);
+        hw("... sharp right", FORK, FORK_R, "5 2", s, hr1);
+        hw("an exit with turn arrows: still the exit", OFF, OFF_R, "8 2", s, r1);
+        hw("... on the side the lanes go, two lanes of four", OFF, OFF_R, "8 1", l1, l1, s, s);
+        hw("an exit beside a left-turn lane, its own lane slight: still the exit", OFF, OFF_R, "8 2", l0, s, sr1);
+        hw("a ramp whose lanes turn both ways: Maps'", ON, ON_L, "none", l1, r1);
+        hw("a ramp's lane straight on: Maps'", ON, ON_L, "none", l0, s1);
+        hw("no lane recommended: Maps'", ON, ON_L, "none", l0, s);
+        check("no lanes: Maps' ramp", AaTurns.highway(ON, ON_L, null) == null);
         near("a slight turn (6) S|sr*: a slight turn", "tbt 13 5 45.0", "tbt 13 5 45.0", 6, SLIGHT, RIGHT, s, sr1);
 
         // the next step's message and lanes come before its turn: the turn on the cluster isn't drawn with them
